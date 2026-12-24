@@ -129,3 +129,20 @@ grant execute on function public.hook_inscription_reservee(jsonb) to supabase_au
 
 -- Le compte du coach, à ajouter une fois (adresse en minuscules) :
 -- insert into public.coachs (email) values ('ton.adresse@exemple.fr') on conflict do nothing;
+
+-- Connexion Nolio du coach (jetons OAuth). Lisible et modifiable par le coach seulement ;
+-- la mise à jour de nuit y accède avec la clé de service.
+create table if not exists public.nolio_jeton (
+  id int primary key default 1 check (id = 1),
+  access_token text not null,
+  refresh_token text,
+  expire_le timestamptz,
+  maj timestamptz not null default now()
+);
+alter table public.nolio_jeton enable row level security;
+drop policy if exists nolio_jeton_coach on public.nolio_jeton;
+create policy nolio_jeton_coach on public.nolio_jeton
+  for all to authenticated
+  using (public.est_coach()) with check (public.est_coach());
+revoke all on public.nolio_jeton from anon, authenticated;
+grant select, insert, update, delete on public.nolio_jeton to authenticated;

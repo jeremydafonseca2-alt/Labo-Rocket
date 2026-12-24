@@ -37,3 +37,5 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           NOLIO_PAT: ${{ secrets.NOLIO_PAT }}
+          NOLIO_CLIENT_ID: ${{ secrets.NOLIO_CLIENT_ID }}
+          NOLIO_CLIENT_SECRET: ${{ secrets.NOLIO_CLIENT_SECRET }}

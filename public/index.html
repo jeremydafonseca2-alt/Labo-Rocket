@@ -153,7 +153,7 @@ const p2s = p => { if (typeof p === "number") return p; const [m,s] = String(p||
 
 let db = null, user = null, mcp = null, me = null, isCoach = false;
 let lab = null, ref = null, tab = (location.hash||"").slice(1) || "running", hxSel = 0;
-let accords = {}; let coachRows = [], viewing = null, coachMsg = "", busy = false, askUnlink = "", askTest = "", lireErr = false; const codes = {}, testsVc = {};
+let nolioEtat = null; let accords = {}; let coachRows = [], viewing = null, coachMsg = "", busy = false, askUnlink = "", askTest = "", lireErr = false; const codes = {}, testsVc = {};
 
 const app = $("app");
 function setState(html){ app.innerHTML = '<div class="state">'+html+'</div>'; }
@@ -306,6 +306,20 @@ app.addEventListener("click", e => { const b = e.target.closest("[data-vers]"); 
 app.addEventListener("click", e => { const b = e.target.closest("#hxchips button"); if (b) { hxSel = +b.dataset.i; render(); } });
 
 /* ---------- coach ---------- */
+async function etatNolio(){
+  if (!window.laboAPI) return;
+  try { const r = await window.laboAPI("/api/sante"); nolioEtat = r?.nolio || null; } catch { nolioEtat = null; }
+  if (tab === "coach" && !viewing) render();
+}
+function blocNolio(){
+  if (!window.laboAPI) return "";
+  const n = nolioEtat, relie = !!n?.relie, off = busy ? "disabled" : "";
+  const texte = !n ? "Vérification de la connexion à Nolio…"
+    : relie ? "Nolio est relié : la liste des athlètes et les mises à jour fonctionnent."
+    : !n.oauth && !n.cle ? "La connexion Nolio n'est pas encore configurée sur le serveur (il manque NOLIO_CLIENT_SECRET dans Vercel)."
+    : "Nolio n'est pas relié. Touche le bouton, puis accepte sur la page de Nolio.";
+  return `<div class="card nolio"><h3>Connexion Nolio</h3><p class="note">${esc(texte)}</p>${n && (n.oauth || relie) ? `<button class="btn ${relie ? "ghost" : ""}" data-act="nolio-connecter" ${off}>${relie ? "Reconnecter Nolio" : "Connecter Nolio"}</button>` : ""}</div>`;
+}
 function drawCoach(){
   const off = busy ? "disabled" : "", offN = busy || !mcp ? "disabled" : "";
   const rows = coachRows.map(r => {
@@ -335,6 +349,7 @@ function drawCoach(){
       <li><b>Il donne son accord</b> pour l'affichage de ses données, et son labo s'ouvre.</li>
     </ol>
     <p class="note">Les labos reliés se mettent à jour tout seuls chaque nuit. Si l'un d'eux n'est pas du jour, il se met à jour quand tu ouvres cette page : l'avancement s'affiche en haut.</p>
+    ${blocNolio()}
     <div class="coachbar"><button class="btn" data-act="tout" ${offN}>Tout mettre à jour depuis Nolio</button><span class="note">${tot ? nb+" athlète"+(nb>1?"s":"")+" relié"+(nb>1?"s":"")+" sur "+tot : ""}</span></div>
     <p class="note" id="coachmsg" role="status">${esc(coachMsg || (mcp ? "" : "Connexion à Nolio indisponible ici : l'aperçu et les mises à jour ne marchent pas."))}</p>
     <div class="scroll"><table class="stack"><thead><tr><th>Athlète</th><th>Statut</th><th>Action</th></tr></thead><tbody>${rows || '<tr><td colspan="3">Chargement des athlètes…</td></tr>'}</tbody></table></div>
@@ -353,6 +368,12 @@ app.addEventListener("click", async e => {
   const act = b.dataset.act, n = b.dataset.n, r = coachRows.find(x => x.nolio === n);
   if (act === "retour") { viewing = null; tab = "coach"; history.replaceState(null,"","#coach"); render(); drawPick(); return; }
   if (act === "relire") { location.reload(); return; }
+  if (act === "nolio-connecter") {
+    msg("Ouverture de Nolio…");
+    const r = await window.laboAPI("/api/nolio-connecter", {});
+    if (r?.url) location.href = r.url; else msg(r?.error || "Connexion à Nolio impossible pour l'instant.");
+    return;
+  }
   if (busy) return;
   if (act === "delier" && r) { askUnlink = r.nolio; render(); return; }
   if (act === "delier-non") { askUnlink = ""; render(); return; }
@@ -408,7 +429,7 @@ async function brut(tool, input, essai = 0){
     const res = await mcp.callTool(NOLIO, tool, input);
     let p = res?.payload;
     if (p == null && Array.isArray(res?.content)) { try { p = JSON.parse(res.content.find(c => c.type === "text")?.text || "null"); } catch {} }
-    if (!p || p.ok === false) throw Object.assign(new Error("Nolio a refusé ("+(p?.status||"?")+")"), { retryable: [429,500,502,503,504].includes(p?.status) });
+    if (!p || p.ok === false) throw Object.assign(new Error(p?.non_relie && p.error ? p.error : "Nolio a refusé ("+(p?.status||"?")+")"), { retryable: [429,500,502,503,504].includes(p?.status) });
     return p;
   } catch (e) { if (e?.retryable && essai < 1) { await new Promise(ok => setTimeout(ok, 2500)); return brut(tool, input, 1); } throw e; }
 }
@@ -532,6 +553,7 @@ async function majDuJour(){
 }
 
 async function loadCoach(){
+  etatNolio();
   const snap = await db.collection("labs").get();
   const linked = new Map(); snap.docs.forEach(d => { const x = d.data(); if (x.nolio && (d.id !== me || x.nolio === MOI)) linked.set(x.nolio, { uid: d.id, maj: x.maj }); });
   let roster = [], lu = false;

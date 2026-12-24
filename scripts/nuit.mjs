@@ -8,15 +8,24 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { createClient } from '@supabase/supabase-js';
 import { appelNolio } from '../lib/nolio.js';
+import { fournisseurJeton } from '../lib/oauth.js';
 
 const ici = path.dirname(fileURLToPath(import.meta.url));
 const racine = path.resolve(ici, '..', 'public');
-const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, NOLIO_PAT } = process.env;
-if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !NOLIO_PAT) {
-  console.error('Il manque un secret : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY ou NOLIO_PAT.');
+const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, NOLIO_PAT, NOLIO_CLIENT_ID, NOLIO_CLIENT_SECRET } = process.env;
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !(NOLIO_PAT || (NOLIO_CLIENT_ID && NOLIO_CLIENT_SECRET))) {
+  console.error('Il manque un secret : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, et NOLIO_PAT ou NOLIO_CLIENT_ID + NOLIO_CLIENT_SECRET.');
   process.exit(1);
 }
 const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+
+// Jeton Nolio : la clé NOLIO_PAT si elle existe, sinon la connexion du coach rangée dans la base (renouvelée au besoin)
+const optsNolio = NOLIO_PAT ? {} : {
+  jeton: fournisseurJeton({
+    async lire() { const r = await sb.from('nolio_jeton').select('access_token,refresh_token,expire_le').eq('id', 1).maybeSingle(); if (r.error) throw new Error(r.error.message); return r.data; },
+    async ecrire(t) { const r = await sb.from('nolio_jeton').upsert({ id: 1, ...t, maj: new Date().toISOString() }); if (r.error) throw new Error(r.error.message); }
+  })
+};
 
 const { data: coachs, error: errCoach } = await sb.from('coachs').select('email');
 if (errCoach || !coachs?.length) { console.error('Aucun compte coach dans la base.', errCoach?.message || ''); process.exit(1); }
@@ -63,7 +72,7 @@ let appels = 0;
 await page.exposeFunction('nuitBase', (op, collection, id, data) => base(op, collection, id, data));
 await page.exposeFunction('nuitNolio', async (tool, input) => {
   appels++;
-  try { return await appelNolio(tool, input); }
+  try { return await appelNolio(tool, input, optsNolio); }
   catch (e) { return { ok: false, status: e.status || 502, error: e.message }; }
 });
 await page.addInitScript(COACH => {

@@ -198,6 +198,17 @@
         } catch { return { payload: { ok: false, status: 503 } }; }
       }
     };
+    // Appels au serveur du site avec la connexion du coach (connexion Nolio, état)
+    if (coach) window.laboAPI = async (chemin, corps) => {
+      const { data: { session } } = await sb.auth.getSession();
+      const r = await fetch(chemin, {
+        method: corps ? "POST" : "GET",
+        headers: { authorization: "Bearer " + (session?.access_token || ""), ...(corps ? { "content-type": "application/json" } : {}) },
+        body: corps ? JSON.stringify(corps) : undefined
+      });
+      const j = await r.json().catch(() => null);
+      return j || { error: "Réponse illisible (" + r.status + ")" };
+    };
     window.claude = { use: async quoi => quoi === "db" ? db : quoi === "user" ? user : quoi === "mcp" ? (coach ? mcp : null) : null };
     dispatchEvent(new Event("labo:pret"));
   }
