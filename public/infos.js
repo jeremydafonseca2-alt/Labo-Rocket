@@ -24,6 +24,7 @@
         + L(['On part de l’allure moyenne de tes répétitions.',
           '<b>+ 1 % par tranche de 10 % de récup</b> (temps de récup ÷ temps d’effort, 6 % au plus) : les récups rendent l’allure plus facile à tenir qu’en course.',
           '<b>+ 2 % chaque fois que la distance de course double</b> par rapport à ce que tu as couru en répétitions : 20 minutes à allure marathon ne disent pas tout d’un marathon.',
+          '<b>− 2 % pour l’affûtage</b> : la séance est courue en pleine charge, la course reposé et le jour J.',
           '<b>Fourchette</b> : ± 3 % pour une séance proche de la course, jusqu’à ± 8 % quand il faut beaucoup extrapoler.'])
         + P('Il faut que la séance porte l’allure dans son nom et que tes tours soient enregistrés (tour par répétition ou au kilomètre). Si ta Vc vient de passages pas faits à fond, sa colonne sort trop lente : un test 3′ / 12′ corrige ça. La dernière course sur route est là pour comparer, elle n’entre pas dans les calculs.'),
       matrix: P('Six axes notés de 0 à 100 d’après Nolio :')

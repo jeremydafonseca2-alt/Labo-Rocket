@@ -870,11 +870,13 @@ const labVolume = (runs, jour) => {
 };
 
 // Séance clé → course : allure des répétitions, + 1 % par tranche de 10 % de récup (récup ÷ effort, 6 % au plus),
-// + 2 % chaque fois que la distance de course double par rapport à l'effort total de la séance
+// + 2 % chaque fois que la distance de course double par rapport à l'effort total de la séance,
+// − 2 % pour l'affûtage et le jour de course : la séance est courue fatigué, la course reposé
+const LAB_AFFUTAGE = 0.02;
 const labDepuisSeance = (c, D) => {
   const recup = Math.min(0.06, 0.1 * (c.recup_s / c.effort_s));
   const volume = D > c.effort_m ? 0.02 * Math.log2(D / c.effort_m) : 0;
-  const allure = c.allure_s * (1 + recup) * (1 + volume);
+  const allure = c.allure_s * (1 + recup) * (1 + volume) * (1 - LAB_AFFUTAGE);
   return { t: (allure * D) / 1000, allure, recup, volume, h: Math.min(0.08, 0.03 + (recup + volume) / 2) };
 };
 
@@ -899,7 +901,7 @@ dash.calc('predicteur', {
       const sc = cle ? labDepuisSeance(cle, D) : null;
       return {
         seances_s: sc ? Math.round(sc.t) : null, seances_txt: sc ? labF.hms(sc.t) : '—',
-        seances_detail: sc ? `${nom} : « ${cle.seance} » du ${new Date(`${cle.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}, ${cle.reps} répétition${cle.reps > 1 ? 's' : ''} à ${labF.allure(cle.allure_s)} (${Math.round(cle.effort_s / 60)} min d’effort, ${Math.round(cle.recup_s / 60)} min de récup) → ${labF.allure(sc.allure)}, soit ${labF.hms(sc.t)} (${court(sc.t * (1 - sc.h))}–${court(sc.t * (1 + sc.h))}).` : '',
+        seances_detail: sc ? `${nom} : « ${cle.seance} » du ${new Date(`${cle.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}, ${cle.reps} répétition${cle.reps > 1 ? 's' : ''} à ${labF.allure(cle.allure_s)} (${Math.round(cle.effort_s / 60)} min d’effort, ${Math.round(cle.recup_s / 60)} min de récup) → ${labF.allure(sc.allure)} avec l’affûtage, soit ${labF.hms(sc.t)} (${court(sc.t * (1 - sc.h))}–${court(sc.t * (1 + sc.h))}).` : '',
         distance: nom, d: D, temps_s: Math.round(t), temps_txt: labF.hms(t), allure_txt: labF.allure((t / D) * 1000).replace('/km', ''),
         fourchette_txt: `${court(t * (1 - h))}–${court(t * (1 + h))}`, marge_txt: `± ${labF.fr1(h * 100)} %`,
         calcul_txt: pct ? `${Math.round(pct * 100)} % de Vc` : 'Vc et D′',
