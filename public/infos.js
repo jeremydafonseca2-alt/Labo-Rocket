@@ -36,16 +36,21 @@
           '<b>Fourchette</b> : ± 3 % pour une séance proche de la course, jusqu’à ± 8 % quand il faut beaucoup extrapoler.'])
         + P('Il faut que la séance porte l’allure dans son nom et que tes tours soient enregistrés (tour par répétition ou au kilomètre). Si ta Vc vient de passages pas faits à fond, sa colonne sort trop lente : un test 3′ / 12′ corrige ça. La dernière course sur route est là pour comparer, elle n’entre pas dans les calculs.'),
       matrix: P('Six axes notés de 0 à 100 d’après Nolio :')
-        + L(['<b>Endurance</b> : découplage médian de tes sorties d’au moins 30 minutes (voir plus bas).',
+        + L(['<b>Endurance</b> : de combien ton cœur monte entre le début et la fin de tes sorties régulières d’au moins 30 minutes, à la même allure (voir plus bas).',
           '<b>Montée et descente</b> : ce que tu tiens le mieux sur 10 minutes dans tes 5 sorties les plus vallonnées de l’année.',
           '<b>Vitesse</b> : ta meilleure vitesse sur 3 minutes des 8 dernières semaines.',
           '<b>Résilience</b> : ta charge des 28 derniers jours, tous sports.',
           '<b>Physiologie</b> : ta vitesse critique.'])
         + P('La colonne Barème donne la règle de chaque axe. C’est un barème maison, le même pour tout le groupe : un repère, pas un test validé.')
         + P('Un axe vide ou bas veut souvent dire qu’il manque la donnée : pas de sortie vallonnée, ou pas d’effort vraiment à fond sur la période.'),
-      endurance: P('<b>Découplage</b> : de combien ta fréquence cardiaque monte, à vitesse égale, entre le premier et le dernier tiers de la sortie (après 10 minutes). Les fractionnés, les sorties où le capteur décroche, les Hyrox enregistrés en course et les treks sont écartés.')
-        + P('Un Hyrox est reconnu grâce à ton calendrier : jour de course Hyrox, ou séance Hyrox prévue sans course à pied prévue le même jour.')
-        + P('<b>Variation d’allure</b> : à quel point ton allure a bougé pendant la sortie. Plus elle est forte, moins le découplage est parlant.'),
+      endurance: P('<b>L’idée</b> : quand tu cours longtemps à la même allure, ton cœur finit par monter un peu, même si tu ne vas pas plus vite. C’est la fatigue qui s’installe. Plus ton endurance est bonne, moins il monte.')
+        + P('<b>Exemple</b> : tu cours 1 h à 5:30/km. Sur le premier tiers, ton cœur est à 140 ; sur le dernier tiers, à la même allure, il est à 146. Il est monté de 6 battements, soit environ 4 % : c’est bien.')
+        + L(['<b>Moins de 3 %</b> : très bien, ton endurance tient la durée.',
+          '<b>De 3 à 5 %</b> : bien.',
+          '<b>De 5 à 8 %</b> : à travailler.',
+          '<b>Plus de 8 %</b> : fragile, ton endurance lâche vite.'])
+        + P('Le site ne garde que tes sorties régulières : les fractionnés, les sorties où le capteur cardio décroche, les Hyrox et les treks sont écartés. Les 10 premières minutes ne comptent pas, le temps que le cœur se cale. La chaleur, la déshydratation et le manque de sommeil font aussi monter le cœur : un mauvais chiffre isolé n’est pas grave.')
+        + P('<b>Pour progresser</b> : des sorties longues à allure vraiment facile et régulière.'),
       terrain: P('Les 5 sorties de l’année avec le plus de D+. Sur chacune, le site cherche, à partir de l’altitude de ta montre, les 10 minutes où tu as monté le plus vite et celles où tu es descendu le plus vite, en mètres par heure.')
         + P('Les treks et la marche enregistrés en course sont écartés : une sortie d’au moins 30 minutes à plus de 11 minutes par kilomètre, chaque tranche de 100 m de D+ comptant pour 1 km. Une séance prévue par ton coach n’est jamais écartée.'),
       records: P('Pour chaque distance, le meilleur temps parmi :')

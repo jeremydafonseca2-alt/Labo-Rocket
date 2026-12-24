@@ -711,7 +711,7 @@ dash.calc('derive', {
         variation: Math.round(cv * 1000) / 10,
         regularite_txt: `${String(Math.round(cv * 1000) / 10).replace('.', ',')} %`,
         fiable: comparable && !douteuse && reguliere ? 'oui' : 'non',
-        lecture: douteuse ? 'FC douteuse (capteur ?)' : !reguliere ? 'fractionné, écarté' : !comparable ? 'pas assez de passages à même allure' : 'retenue',
+        lecture: douteuse ? 'FC douteuse (capteur ?)' : !reguliere ? 'fractionné, écarté' : !comparable ? 'pas assez longtemps à la même allure' : 'comptée',
         vref, vref_txt: `${vref} km/h`,
         fc_ref: !douteuse && at.length >= 6 ? Math.round(median(at)) : null,
       };
@@ -719,6 +719,9 @@ dash.calc('derive', {
     return out.sort((a, b) => (a.date < b.date ? 1 : -1));
   },
 });
+
+// Endurance en mots simples : de combien le cœur monte, à la même allure, entre le début et la fin d'une sortie
+const labVerdictEndurance = (d) => (d <= 3 ? 'Très bien' : d <= 5 ? 'Bien' : d <= 8 ? 'À travailler' : 'Fragile');
 
 dash.calc('endurance_durees', {
   inputs: ['derive'],
@@ -728,12 +731,33 @@ dash.calc('endurance_durees', {
     const ok = derive.filter((r) => r.fiable === 'oui');
     return [[1800, 'Plus de 30 min'], [3600, 'Plus de 60 min'], [5400, 'Plus de 90 min'], [7200, 'Plus de 2 h']].map(([lim, tranche]) => {
       const g = ok.filter((r) => r.duree_s > lim);
+      const m = g.length ? median(g.map((r) => r.derive_pct)) : null;
       return {
-        tranche, sorties: g.length,
-        derive_txt: g.length ? `${median(g.map((r) => r.derive_pct)) > 0 ? '+' : ''}${fr(median(g.map((r) => r.derive_pct)))} %` : '—',
+        tranche, sorties: g.length, derive_med: m,
+        derive_txt: g.length ? `${m > 0 ? '+' : ''}${fr(m)} %` : '—',
         variation_txt: g.length ? `${fr(median(g.map((r) => r.variation)))} %` : '—',
+        verdict: m == null ? '—' : g.length === 1 ? 'À confirmer (1 sortie)' : labVerdictEndurance(m),
       };
     });
+  },
+});
+
+dash.calc('endurance_resume', {
+  inputs: ['endurance_durees'],
+  fn: (durees) => {
+    // La tranche la plus longue avec au moins 2 sorties : c'est elle qui dit le plus sur l'endurance
+    const t = [...durees].reverse().find((r) => r.sorties >= 2 && r.derive_med != null) || durees.find((r) => r.sorties >= 1 && r.derive_med != null);
+    if (!t) return [];
+    const d = t.derive_med, v = labVerdictEndurance(d);
+    const fr = (x) => String(Math.round(Math.abs(x) * 10) / 10).replace('.', ',');
+    const monte = d > 0.5 ? `ton cœur monte de ${fr(d)} %` : d < -0.5 ? `ton cœur baisse même de ${fr(d)} %` : 'ton cœur ne bouge presque pas';
+    const conseil = {
+      'Très bien': 'Ton endurance tient très bien la durée.',
+      Bien: 'Ton endurance est solide.',
+      'À travailler': 'Ton endurance a de la marge : des sorties longues à allure vraiment facile et régulière la feront progresser.',
+      Fragile: 'Ton endurance lâche vite sur la durée : plus de sorties longues à allure facile, en restant régulier, et pense à boire.',
+    }[v];
+    return [{ phrase: `Sur tes sorties ${t.tranche.toLowerCase().replace('plus de', 'de plus de')}, ${monte} entre le début et la fin, à la même allure : ${v.toLowerCase()}. ${conseil}`, verdict: v }];
   },
 });
 
@@ -821,7 +845,7 @@ dash.calc('matrix', {
     // Endurance : découplage cardiaque médian à vitesse égale des sorties retenues (≥ 30 min)
     const fiables = derive.filter((r) => r.fiable === 'oui').map((r) => r.derive_pct);
     const dec = fiables.length ? Math.round(median(fiables) * 10) / 10 : null;
-    rows.push(ligne('Endurance', dec, dec == null ? 'aucune sortie retenue' : `découplage médian à vitesse égale ${dec > 0 ? '+' : ''}${fr(dec)} % sur ${fiables.length} sortie${fiables.length > 1 ? 's' : ''}`, '−6,2 pts par point de découplage'));
+    rows.push(ligne('Endurance', dec, dec == null ? 'aucune sortie retenue' : `ton cœur monte de ${dec > 0 ? '+' : ''}${fr(dec)} % en fin de sortie, à allure égale (${fiables.length} sortie${fiables.length > 1 ? 's' : ''})`, '−6,2 pts par point de hausse du cœur'));
     // Montée et descente continues sur 10 min (sorties vallonnées de l'année)
     const vam = terrain.length ? Math.max(...terrain.map((r) => r.vam_mh)) : null;
     const vdm = terrain.length ? Math.max(...terrain.map((r) => r.vdm_mh)) : null;
@@ -1222,7 +1246,7 @@ const moi = () => !dash.params().athlete;
 labTable('t-matrix', 'matrix', 'axe', () => [
   { k: 'axe' }, { k: 'score_txt', cls: 'num' }, { k: 'mesure' }, { k: 'bareme', cls: 'muted' },
 ]);
-labTable('t-durees', 'endurance_durees', 'tranche', [{ k: 'tranche' }, { k: 'sorties', cls: 'num' }, { k: 'derive_txt', cls: 'num' }, { k: 'variation_txt', cls: 'num' }]);
+labTable('t-durees', 'endurance_durees', 'tranche', [{ k: 'tranche' }, { k: 'sorties', cls: 'num' }, { k: 'derive_txt', cls: 'num' }, { k: 'verdict' }]);
 labTable('t-terrain', 'terrain', 'id', [
   { k: 'date', f: (r) => lab.fdy(lab.parse(r.date)) }, { k: 'seance' }, { k: 'dplus', cls: 'num', f: (r) => `${r.dplus} m` },
   { k: 'vam_mh', cls: 'num', f: (r) => `${r.vam_mh} m/h` }, { k: 'vdm_mh', cls: 'num', f: (r) => `${r.vdm_mh} m/h` },
@@ -1507,7 +1531,7 @@ const table = (nom, cols, empile) => `<div class='lab-tablewrap'><table class='l
 const legende = (l) => `<div class='lab-legend'>${l.map(([t, i, tiret]) => `<span><i class='lab-sw${tiret ? ' lab-sw-dash' : ''}' ${tiret ? 'data-swatch-line' : 'data-swatch'}='${i}'></i>${t}</span>`).join('')}</div>`;
 const N = 'num';
 
-dash.sortie = ['charge', 'efforts', 'etat', 'semaine', 'matrix', 'matrix_score', 'endurance_durees', 'terrain', 'hebdo', 'cs', 'tests_vc', 'allures_vc', 'statut', 'surveiller', 'predicteur', 'predicteur_info', 'cardio', 'derive', 'zones', 'intensite', 'vfc_tendance', 'fcr_tendance', 'dernieres'];
+dash.sortie = ['charge', 'efforts', 'etat', 'semaine', 'matrix', 'matrix_score', 'endurance_durees', 'terrain', 'hebdo', 'cs', 'tests_vc', 'allures_vc', 'statut', 'endurance_resume', 'surveiller', 'predicteur', 'predicteur_info', 'cardio', 'derive', 'zones', 'intensite', 'vfc_tendance', 'fcr_tendance', 'dernieres'];
 
 // base = blocs déjà présents dans le site (VMA et zones, zones cardiaques, records)
 dash.html = (base, estMoi) => `<div class='lab'>
@@ -1553,7 +1577,10 @@ dash.html = (base, estMoi) => `<div class='lab'>
     <div class='lab-split lab-large'><div class='lab-chart lab-radar' data-draw='radar'></div>
     ${table('t-matrix', [['Axe'], ['Score', N], ['Mesure'], ['Barème']], true)}</div>
     <div class='lab-grid2'>
-      <div id='endurance'><h3>Endurance : découplage par durée de sortie</h3><p class='lab-sub'>Tes sorties retenues parmi les 30 dernières. Sous 5 % de découplage, c’est solide.</p>${table('t-durees', [['Sorties'], ['Nombre', N], ['Découplage', N], ['Variation d’allure', N]])}</div>
+      <div id='endurance'><h3>Ton endurance : ton cœur tient-il la distance ?</h3>
+        <p class='lab-sub'>Quand tu cours longtemps à la même allure, ton cœur finit par monter un peu. Moins il monte entre le début et la fin de la sortie, plus tu es endurant. Repère : moins de 3 %, très bien ; jusqu’à 5 %, bien ; au-delà de 8 %, fragile.</p>
+        <p class='lab-lede' id='endurance-phrase'>${V('endurance_resume', 'phrase')}</p>
+        ${table('t-durees', [['Durée de la sortie'], ['Sorties', N], ['Le cœur monte de', N], ['Verdict']])}</div>
       <div id='terrain'><h3>Montée et descente : tes sorties les plus vallonnées</h3><p class='lab-sub'>Les 5 sorties de l’année avec le plus de D+, et ce que tu y as tenu sur 10 minutes en montée et en descente.</p>${table('t-terrain', [['Date'], ['Séance'], ['D+', N], ['Montée 10 min', N], ['Descente 10 min', N]])}</div>
     </div>
   </section>
@@ -1592,9 +1619,9 @@ dash.html = (base, estMoi) => `<div class='lab'>
       <div><h3>Ce que te coûte chaque vitesse</h3><p class='lab-sub'>FC médiane par tranche de 0,5 km/h, et la moitié centrale des points (bande). Plus la courbe descend avec le temps, plus tu es efficace.</p><div class='lab-chart' data-draw='cardio-chart'></div></div>
       <div><h3>FC à ${V('derive', 'vref_txt')}, sortie par sortie</h3><p class='lab-sub'>FC médiane à ± 0,5 km/h de cette vitesse. Plus bas = plus efficace.</p><div class='lab-chart' data-draw='fc12-chart'></div></div>
     </div>
-    <details class='lab-details'><summary>Découplage cardiaque, sortie par sortie</summary>
-      <p class='lab-sub'>Hausse de la FC à vitesse égale entre le premier et le dernier tiers de la sortie, après 10 minutes. Une sortie est écartée quand c’est du fractionné ou quand le capteur semble faux.</p>
-      ${table('t-derive', [['Date'], ['Séance'], ['Durée', N], ['Allure', N], ['FC moy.', N], ['Dérive', N], ['Variation d’allure', N], ['Lecture']])}</details>
+    <details class='lab-details'><summary>Endurance, sortie par sortie</summary>
+      <p class='lab-sub'>De combien ton cœur monte, à la même allure, entre le premier et le dernier tiers de chaque sortie (après les 10 premières minutes). Les fractionnés et les sorties où le capteur semble faux ne comptent pas.</p>
+      ${table('t-derive', [['Date'], ['Séance'], ['Durée', N], ['Allure', N], ['FC moy.', N], ['Le cœur monte de', N], ['Régularité', N], ['Lecture']])}</details>
   </section>
 
   <section id='intensite'>
@@ -1637,7 +1664,7 @@ dash.onData((el) => {
   cacher('pred-conseil', !pi.conseil_txt); cacher('pred-compare', !pi.compare_txt);
   const sp = el.querySelector('#predicteur'); if (sp) sp.classList.toggle('sans-seances', !pi.avec_seances);
   cacher('matrix', !l('matrix').some((r) => r.score != null && r.axe !== 'Résilience'), 'Profil coureur');
-  cacher('endurance', !l('endurance_durees').some((r) => r.sorties));
+  cacher('endurance', !l('endurance_durees').some((r) => r.sorties)); cacher('endurance-phrase', !l('endurance_resume').length);
   cacher('terrain', !l('terrain').length);
   cacher('vitesse-critique', !l('cs').length, 'vitesse critique');
   cacher('volume', !l('hebdo').some((r) => r.km_course), 'kilomètres par semaine');
