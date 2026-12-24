@@ -54,7 +54,7 @@
       </form>
       <div id="etape2" hidden>
         <div class="card"><h3>Regarde tes e-mails</h3><p id="envoye"></p>
-        <p class="note">Rien reçu après une minute ? Regarde dans les courriers indésirables, puis redemande un lien.</p></div>
+        <p class="note">Rien reçu après une minute ? Regarde dans les courriers indésirables. Toujours rien : vérifie avec ton coach qu'il a bien relié cette adresse.</p></div>
         <details class="code-mail"><summary>Ton e-mail contient un code à chiffres ?</summary>
           <form id="f-code" class="formulaire" novalidate>
             <label for="code">Code reçu</label>
@@ -75,12 +75,14 @@
       $("envoyer").disabled = true; $("m-msg").textContent = "Envoi…";
       const { error } = await sb.auth.signInWithOtp({ email: adresse, options: { emailRedirectTo: location.origin + "/", shouldCreateUser: true } });
       $("envoyer").disabled = false;
-      if (error) {
+      // Adresse non inscrite : on répond comme pour une adresse inscrite, pour ne pas révéler qui l'est
+      const refusee = error && (error.status === 403 || /non inscrite/i.test(error.message || ""));
+      if (error && !refusee) {
         $("m-msg").textContent = error.status === 429 ? "Trop de demandes d'un coup. Attends une minute puis réessaie." : "L'envoi n'a pas marché. Réessaie dans un instant.";
         return;
       }
       $("f-mail").hidden = true; $("etape2").hidden = false;
-      $("envoye").textContent = "Un lien de connexion vient de partir vers " + adresse + ". Ouvre-le sur cet appareil.";
+      $("envoye").textContent = "Si ton coach a relié " + adresse + ", un lien de connexion vient d'y partir. Ouvre-le sur cet appareil.";
     });
     $("autre").addEventListener("click", () => { $("etape2").hidden = true; $("f-mail").hidden = false; $("m-msg").textContent = ""; $("mail").focus(); });
     $("f-code").addEventListener("submit", async e => {

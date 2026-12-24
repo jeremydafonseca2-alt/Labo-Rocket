@@ -107,5 +107,25 @@ grant select, insert, update, delete on public.docs to authenticated;
 grant select on public.coachs to authenticated;
 grant select, insert, update, delete on public.consentements to authenticated;
 
+-- Inscription réservée : seules les adresses reliées par le coach (ou celles des coachs) peuvent créer un compte.
+-- À activer dans Supabase › Authentication › Auth Hooks › « Before User Created » › Postgres › hook_inscription_reservee
+create or replace function public.hook_inscription_reservee(event jsonb) returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  adresse text := lower(coalesce(event -> 'user' ->> 'email', ''));
+begin
+  if adresse <> '' and (
+    exists (select 1 from public.coachs where email = adresse)
+    or exists (select 1 from public.docs where collection = 'labs' and id = adresse)
+  ) then
+    return '{}'::jsonb;
+  end if;
+  return jsonb_build_object('error', jsonb_build_object('http_code', 403, 'message', 'Adresse non inscrite'));
+end $$;
+
+revoke all on function public.hook_inscription_reservee(jsonb) from public, anon, authenticated;
+grant execute on function public.hook_inscription_reservee(jsonb) to supabase_auth_admin;
+
 -- Le compte du coach, à ajouter une fois (adresse en minuscules) :
 -- insert into public.coachs (email) values ('ton.adresse@exemple.fr') on conflict do nothing;
