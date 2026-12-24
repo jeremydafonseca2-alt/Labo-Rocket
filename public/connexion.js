@@ -7,11 +7,12 @@
   const $ = id => document.getElementById(id);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const titre = (t, s) => { $("title").textContent = t; $("sub").textContent = s || ""; };
-  const VERSION_ACCORD = "1";
+  const VERSION_ACCORD = "accord-1+cgu-1"; // accord sur les données v1 et conditions d'utilisation v1
 
   async function demarrer() {
     let cfg = null;
     try { const r = await fetch("/api/config"); if (r.ok) cfg = await r.json(); } catch {}
+    pied(null, "", false);
     if (!cfg?.supabaseUrl || !window.supabase) {
       titre("Labo Rocket", "Bientôt ouvert");
       app.innerHTML = '<div class="state">Le site n\'est pas encore prêt. Reviens un peu plus tard.</div>';
@@ -104,12 +105,14 @@
       <p>Ton labo affiche tes données d'entraînement venues de Nolio : séances, allures, fréquence cardiaque, variabilité cardiaque (VFC), records et résultats de course.</p>
       <p>La fréquence cardiaque et la VFC sont des données de santé : il nous faut ton accord pour les afficher. Seuls toi et ton coach voyez ton labo.</p>
       <p>Tu peux retirer ton accord quand tu veux, depuis la page « Tes données » : ton labo est alors effacé.</p>
-      <label class="case"><input type="checkbox" id="ok-accord"> <span>J'accepte que mes données d'entraînement soient affichées dans mon labo, pour moi et mon coach.</span></label>
-      <p><a href="/confidentialite.html">Tout savoir sur tes données</a></p>
+      <label class="case"><input type="checkbox" id="ok-accord"> <span>J'accepte que mes données d'entraînement, y compris ma fréquence cardiaque et ma VFC, soient affichées dans mon labo, pour moi et mon coach. (<a href="/confidentialite.html">Tout savoir sur tes données</a>)</span></label>
+      <label class="case"><input type="checkbox" id="ok-cgu"> <span>J'ai lu et j'accepte les <a href="/cgu.html">conditions d'utilisation</a> du site.</span></label>
       <button class="btn" id="ouvrir" disabled>Ouvrir mon labo</button>
       <p class="note" id="a-msg" role="status"></p>
     </section>`;
-    $("ok-accord").addEventListener("change", e => { $("ouvrir").disabled = !e.target.checked; });
+    const verifierCases = () => { $("ouvrir").disabled = !($("ok-accord").checked && $("ok-cgu").checked); };
+    $("ok-accord").addEventListener("change", verifierCases);
+    $("ok-cgu").addEventListener("change", verifierCases);
     return new Promise(fini => {
       $("ouvrir").addEventListener("click", async () => {
         $("ouvrir").disabled = true; $("a-msg").textContent = "Enregistrement…";
@@ -121,15 +124,22 @@
     });
   }
 
-  /* ---------- pied de page : compte et données ---------- */
+  /* ---------- pied de page : liens légaux, puis compte une fois connecté ---------- */
   function pied(sb, email, coach) {
-    const f = document.createElement("footer");
-    f.className = "pied";
-    f.innerHTML = `<div class="wrap"><span>Connecté : ${esc(email)}${coach ? " (coach)" : ""}</span>
+    let f = document.querySelector("footer.pied");
+    if (!f) {
+      f = document.createElement("footer");
+      f.className = "pied";
+      document.body.appendChild(f);
+    }
+    const compte = email ? `<span>Connecté : ${esc(email)}${coach ? " (coach)" : ""}</span>` : "";
+    f.innerHTML = `<div class="wrap">${compte}
       <a href="/confidentialite.html">Tes données</a>
-      <button class="lien" id="sortir">Se déconnecter</button></div>`;
-    document.body.appendChild(f);
-    $("sortir").addEventListener("click", async () => { await sb.auth.signOut(); location.replace("/"); });
+      <a href="/mentions-legales.html">Mentions légales</a>
+      <a href="/cgu.html">Conditions d'utilisation</a>
+      <a href="/cgv.html">Conditions de vente</a>
+      ${email ? '<button class="lien" id="sortir">Se déconnecter</button>' : ""}</div>`;
+    if (email) $("sortir").addEventListener("click", async () => { await sb.auth.signOut(); location.replace("/"); });
   }
 
   /* ---------- branchement du labo ---------- */
