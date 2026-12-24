@@ -31,15 +31,17 @@ alter table public.consentements enable row level security;
 
 -- L'adresse de la personne connectée (vérifiée par le lien reçu par e-mail)
 create or replace function public.mon_email() returns text
-language sql stable
+language sql stable set search_path = ''
 as $$ select lower(coalesce(auth.jwt() ->> 'email', '')) $$;
 
 -- Vrai si la personne connectée est le coach
+-- (security invoker : la personne ne voit dans coachs que sa propre ligne, ce qui suffit)
 create or replace function public.est_coach() returns boolean
-language sql stable security definer set search_path = public
+language sql stable security invoker set search_path = ''
 as $$ select exists (select 1 from public.coachs where email = public.mon_email() and public.mon_email() <> '') $$;
 
-revoke all on function public.est_coach() from public;
+revoke all on function public.est_coach() from public, anon;
+revoke all on function public.mon_email() from public, anon;
 grant execute on function public.est_coach() to authenticated;
 grant execute on function public.mon_email() to authenticated;
 
@@ -91,6 +93,8 @@ begin
   return old;
 end $$;
 
+revoke all on function public.effacer_labo() from public, anon, authenticated;
+
 drop trigger if exists retrait_consentement on public.consentements;
 create trigger retrait_consentement
   after delete on public.consentements
@@ -98,6 +102,7 @@ create trigger retrait_consentement
 
 -- Personne n'accède aux tables sans être connecté
 revoke all on public.docs, public.coachs, public.consentements from anon;
+revoke all on public.docs, public.coachs, public.consentements from authenticated;
 grant select, insert, update, delete on public.docs to authenticated;
 grant select on public.coachs to authenticated;
 grant select, insert, update, delete on public.consentements to authenticated;
