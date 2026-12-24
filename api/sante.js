@@ -1,6 +1,6 @@
 // État du site. Sans connexion coach : seulement ce qui est configuré. Avec la connexion du coach :
 // test de Nolio (codes de réponse seulement, aucune donnée d'athlète), noté dans la base pour le suivi.
-import { santeNolio } from '../lib/nolio.js';
+import { santeNolio, clePersonnelle } from '../lib/nolio.js';
 import { estCoach, jetonDe } from '../lib/auth.js';
 import { oauthConfigure, fournisseurJeton, stockageCoach } from '../lib/oauth.js';
 
@@ -8,12 +8,12 @@ export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
   const etat = {
     base: !!(process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY),
-    nolio: { cle: !!process.env.NOLIO_PAT, oauth: oauthConfigure() },
+    nolio: { cle: !!clePersonnelle(), oauth: oauthConfigure() },
     verifie: new Date().toISOString()
   };
   const jeton = jetonDe(req);
   if (jeton && (await estCoach(jeton))) {
-    const opts = process.env.NOLIO_PAT ? {} : { jeton: fournisseurJeton(stockageCoach(jeton)) };
+    const opts = clePersonnelle() ? {} : { jeton: fournisseurJeton(stockageCoach(jeton)) };
     Object.assign(etat.nolio, await santeNolio(opts));
     etat.nolio.relie = !!(etat.nolio.mcp?.ok || etat.nolio.api?.ok);
     // Trace pour le suivi à distance (lisible par le coach seulement)

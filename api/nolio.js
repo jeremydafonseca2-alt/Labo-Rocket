@@ -1,5 +1,5 @@
 // Lecture de Nolio pour l'Espace coach. Réservé au coach connecté.
-import { appelNolio, OUTILS } from '../lib/nolio.js';
+import { appelNolio, OUTILS, clePersonnelle } from '../lib/nolio.js';
 import { estCoach, jetonDe } from '../lib/auth.js';
 import { fournisseurJeton, stockageCoach } from '../lib/oauth.js';
 
@@ -13,7 +13,7 @@ export default async function handler(req, res) {
   const { tool, input } = corps;
   if (!OUTILS.has(tool)) return res.status(400).json({ payload: { ok: false, status: 400, error: 'Outil non permis' } });
   // Clé NOLIO_PAT si elle existe, sinon la connexion OAuth du coach rangée dans la base
-  const opts = process.env.NOLIO_PAT ? {} : { jeton: fournisseurJeton(stockageCoach(jeton)) };
+  const opts = clePersonnelle() ? {} : { jeton: fournisseurJeton(stockageCoach(jeton)) };
   try {
     const payload = await appelNolio(tool, input || {}, opts);
     return res.status(200).json({ payload });
