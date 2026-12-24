@@ -233,7 +233,7 @@ function drawRunning(L){
     ${recRows ? `<table class="stack"><thead><tr><th>Distance</th><th>12 derniers mois</th><th>Depuis toujours</th></tr></thead><tbody>${recRows}</tbody></table>` : '<p class="note">Pas encore de record enregistré.</p>'}
   </section>`;
   if (!L.run) return hero + blocHr + records + incomplet();
-  return sommaire([["running","VMA et zones"],["forme","Forme"],["predicteur","Chronos prédits"],["matrix","Profil coureur"],["records","Records"],["vitesse-critique","Vitesse critique"],["allures","Tes allures"],["volume","Volume"],["cardio","Cardio"],["intensite","Intensité"],["recuperation","Récupération"],["seances","Séances"]]) + dashRun.html({ hero, hr: blocHr, records }, L.nolio === MOI);
+  return sommaire([["running","VMA et zones"],["statut","Statut"],["forme","Forme"],["predicteur","Chronos prédits"],["matrix","Profil coureur"],["records","Records"],["vitesse-critique","Vitesse critique"],["allures","Tes allures"],["volume","Volume"],["cardio","Cardio"],["intensite","Intensité"],["recuperation","Récupération"],["seances","Séances"]]) + dashRun.html({ hero, hr: blocHr, records }, L.nolio === MOI);
 }
 const incomplet = () => '<p class="note">' + (isCoach ? 'Il manque une partie du tableau de bord dans ce labo : dans l’Espace coach, clique sur « Mettre à jour » sur sa ligne.' : 'Le reste de ton tableau de bord s’affichera à la prochaine mise à jour de ton labo par ton coach.') + '</p>';
 const sommaire = l => '<nav class="sommaire" aria-label="Aller à">'+l.map(([id,t]) => '<button type="button" data-vers="'+id+'">'+t+'</button>').join("")+'</nav>';
@@ -509,7 +509,7 @@ async function build(r, avant, dire = msg){
   const [enduraw, testvc] = await Promise.all([lireDoc("coach/enduraw"), lireDoc("coach/test_vc_"+r.nolio)]);
   const chronos = base.chronos.map(x => ({ athlete: id, distance_m: x.d, temps_s: x.t, date: x.date, course: x.nom }));
   const remettre = dashRun.garder(); // le labo affiché reprend sa place juste après le calcul
-  dashRun.charger({ tests_nolio: [], prevues: [], cles: [], ...a.rows, chronos, enduraw: enduraw?.axes || [], roster: [{ id, nom: base.nom }], test_vc: testvc ? (testvc.historique || [testvc]) : [] }, p);
+  dashRun.charger({ tests_nolio: [], prevues: [], cles: [], vo2max: [], ...a.rows, chronos, enduraw: enduraw?.axes || [], roster: [{ id, nom: base.nom }], test_vc: testvc ? (testvc.historique || [testvc]) : [] }, p);
   const sorties = { ...(avant?.run?.sorties || {}) };
   dashRun.sortie.forEach(x => { const d = dashRun.data(x); if (d.status === "ok") sorties[x] = d.data; });
   remettre();

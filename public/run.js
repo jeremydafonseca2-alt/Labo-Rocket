@@ -153,6 +153,15 @@ const RUN_SOURCES = {
    "path": "real/trainings/"
   }
  },
+ "vo2max": {
+  "tool": "list_metric_values",
+  "args": {
+   "athlete": "{{athlete}}",
+   "metric": "mti_nVHlFsVMQ95bYkx",
+   "date_from": "{{d90}}",
+   "limit": 100
+  }
+ },
  "prevues": {
   "tool": "nolio_api_read",
   "args": {
@@ -331,6 +340,15 @@ dash.loader('flux', {
       });
     }
     return { columns: ['id', 'date', 'seance', 'duree_s', 'km', 't', 'fc', 'v'], rows: out };
+  },
+});
+
+// VO2max estimée par la montre et envoyée à Nolio (Garmin par exemple) : sa tendance dit si la forme progresse
+dash.loader('vo2max', {
+  fn: ({ answer }) => {
+    if (!answer || answer.ok === false) return { columns: ['date', 'valeur'], rows: [] }; // facultatif
+    const rows = ((answer.data && answer.data.data) || []).filter((r) => r.value != null).map((r) => ({ date: r.date_start, valeur: Number(r.value) }));
+    return { columns: ['date', 'valeur'], rows };
   },
 });
 
@@ -1038,10 +1056,87 @@ dash.calc('allures_vc', {
   },
 });
 
+// Statut d'entraînement (à la manière des montres) : charge 7 jours face aux 4 semaines, progression
+// (test 3′/12′ récent, sinon FC à vitesse égale), VFC face à ta norme
+const LAB_STATUTS = {
+  productif: ['Productif', '#14a44d', 'Ta forme progresse avec ta charge actuelle. Continue comme ça, en gardant de vraies récups.'],
+  maintien: ['Maintien', '#d49a00', 'Ta charge entretient ta forme. Pour progresser, il faudra un peu plus de volume ou d’intensité.'],
+  non_productif: ['Non productif', '#e8711a', 'Tu t’entraînes normalement mais ta forme baisse : fatigue, sommeil ou stress sont à surveiller.'],
+  recuperation: ['Récupération', '#2f7fd8', 'Charge plus légère : ton corps récupère et ta forme remonte.'],
+  pic: ['Pic de forme', '#7b5cd6', 'Charge réduite et forme intacte : c’est le bon moment pour une course.'],
+  surcharge: ['Surcharge', '#c9353a', 'Charge bien au-dessus de tes habitudes : risque de grosse fatigue ou de blessure, lève le pied quelques jours.'],
+  tension: ['Sous tension', '#c43cae', 'Ta VFC est sous tes valeurs habituelles : ton corps encaisse mal en ce moment, privilégie la récup.'],
+  desentrainement: ['Désentraînement', '#8a8f98', 'Charge en forte baisse depuis plusieurs semaines : ta forme commence à baisser.'],
+  pause: ['En pause', '#8a8f98', ''],
+  aucun: ['Aucun statut', '#8a8f98', 'Pas encore assez de données : il faut quelques semaines de charge dans Nolio et des sorties avec cardio.'],
+};
+dash.calc('statut', {
+  inputs: ['charge', 'vo2max', 'vfc_tendance', 'tests_vc', 'seances', 'courses'],
+  fn: (charge, vo2max, vfc, tests, seances, courses) => {
+    const jour = dash.params().today || new Date().toISOString().slice(0, 10), J = Date.parse(jour);
+    const age = (d) => Math.round((J - Date.parse(d)) / 86400000);
+    const median = (a) => { const t = [...a].sort((x, y) => x - y), m = Math.floor(t.length / 2); return t.length % 2 ? t[m] : (t[m - 1] + t[m]) / 2; };
+    const c = [...charge].filter((r) => r.date <= jour).sort((a, b) => (a.date < b.date ? -1 : 1));
+    const somme = (de, a) => c.filter((r) => age(r.date) >= de && age(r.date) < a).reduce((x, r) => x + (r.charge || 0), 0);
+    const a7 = somme(0, 7), sem = somme(0, 28) / 4, ratio = sem > 0 ? a7 / sem : null;
+    const der = c[c.length - 1] || {}, ctl28 = c.find((r) => age(r.date) <= 28) || {};
+    const ctlMax = Math.max(0, ...c.filter((r) => age(r.date) <= 42).map((r) => r.fitness || 0));
+    const fitDelta = der.fitness != null && ctl28.fitness ? der.fitness / ctl28.fitness - 1 : null;
+    const acts = [...seances, ...courses].filter((a) => a.date && a.date <= jour);
+    const derniere = acts.reduce((m, a) => (a.date > m ? a.date : m), '');
+
+    // Progression : la VO2max de la montre (10 derniers jours face aux 3 semaines d'avant), sinon le dernier test 3′/12′
+    // de moins de 8 semaines face au précédent
+    let prog = null, prog_txt = 'Progression : pas de VO2max de montre dans Nolio ni de test 3′ / 12′ récent pour juger.';
+    const moy = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+    const vo = (vo2max || []).filter((r) => r.date && r.date <= jour).sort((a, b) => (a.date < b.date ? 1 : -1));
+    const vRec = vo.filter((r) => age(r.date) <= 10).map((r) => r.valeur), vAv = vo.filter((r) => age(r.date) > 10 && age(r.date) <= 31).map((r) => r.valeur);
+    const T = [...(tests || [])].sort((a, b) => (a.date < b.date ? -1 : 1));
+    const tl = T[T.length - 1], tp = T[T.length - 2];
+    if (vRec.length >= 2 && vAv.length >= 3) {
+      const d = moy(vRec) - moy(vAv);
+      prog = d >= 0.4 ? 1 : d <= -0.4 ? -1 : 0;
+      prog_txt = `Progression : VO2max de ta montre à ${Number.isInteger(vRec[0]) ? vRec[0] : labF.fr1(vRec[0])}, ${prog === 1 ? 'en hausse' : prog === -1 ? 'en baisse' : 'stable'} (${d >= 0 ? '+' : ''}${labF.fr1(d)} sur les 10 derniers jours).`;
+    } else if (tl && tp && age(tl.date) <= 56) {
+      const dv = tl.vc_ms / tp.vc_ms - 1;
+      prog = dv >= 0.01 ? 1 : dv <= -0.01 ? -1 : 0;
+      prog_txt = `Progression : Vc ${tl.vc_txt} au dernier test, ${dv >= 0 ? '+' : ''}${labF.fr1(dv * 100)} % depuis le précédent.`;
+    }
+    // VFC : moyenne 7 jours face à la norme des 2 mois d'avant
+    const vd = [...(vfc || [])].filter((r) => r.moy7 != null).sort((a, b) => (a.date < b.date ? -1 : 1)).pop();
+    let vfcEtat = null, vfc_txt = 'VFC : pas de mesure récente dans Nolio.';
+    if (vd && age(vd.date) <= 7 && vd.bas != null) {
+      vfcEtat = vd.moy7 < vd.bas ? 'basse' : vd.moy7 > vd.haut ? 'haute' : 'equilibree';
+      vfc_txt = `VFC : ${labF.fr1(vd.moy7)} ms en moyenne sur 7 jours, ${vfcEtat === 'basse' ? 'sous ta norme' : vfcEtat === 'haute' ? 'au-dessus de ta norme' : 'équilibrée'} (${labF.fr1(vd.bas)}–${labF.fr1(vd.haut)} ms).`;
+    }
+    const niveau = ratio == null ? '' : ratio < 0.8 ? 'basse' : ratio < 1.3 ? 'optimale' : ratio < 1.5 ? 'élevée' : 'très élevée';
+    const charge_txt = ratio == null ? 'Charge : pas de charge dans Nolio sur 4 semaines.' : `Charge : ${Math.round(a7)} sur 7 jours, ×${labF.fr1(ratio)} ta moyenne des 4 semaines (${niveau}).`;
+
+    let k;
+    if (derniere && age(derniere) >= 10) k = 'pause';
+    else if (c.length < 21 || ratio == null) k = 'aucun';
+    else if (ratio >= 1.5 || (der.forme != null && der.forme <= -30)) k = 'surcharge';
+    else if (vfcEtat === 'basse') k = 'tension';
+    else if (der.forme != null && der.forme >= 5 && der.forme <= 25 && der.fitness >= 0.9 * ctlMax && ratio < 1 && prog !== -1) k = 'pic';
+    else if (ratio < 0.6 && fitDelta != null && fitDelta <= -0.15) k = 'desentrainement';
+    else if (ratio < 0.8) k = 'recuperation';
+    else if (prog === 1) k = 'productif';
+    else if (prog === -1) k = 'non_productif';
+    else k = 'maintien';
+    const [nom, couleur, msg0] = LAB_STATUTS[k];
+    // Sans mesure de progression, « Maintien » ne veut dire que « charge normale »
+    const message = k === 'maintien' && prog == null ? 'Charge normale. Pour savoir si ta forme progresse, il faut une VO2max de montre dans Nolio ou un test 3′ / 12′ régulier.' : msg0;
+    return [{
+      statut: k, nom, couleur, message: k === 'pause' ? `Pas de séance depuis ${age(derniere)} jours.` : message,
+      prog_txt, vfc_txt, charge_txt, ratio: ratio == null ? null : Math.round(ratio * 100) / 100, prog,
+    }];
+  },
+});
+
 // À surveiller (pour l'Espace coach) : charge qui grimpe, fatigue, RPE en hausse, inactivité, test trop ancien
 dash.calc('surveiller', {
-  inputs: ['charge', 'seances', 'courses', 'tests_vc', 'prevues'],
-  fn: (charge, seances, courses, tests, prevues) => {
+  inputs: ['charge', 'seances', 'courses', 'tests_vc', 'prevues', 'statut'],
+  fn: (charge, seances, courses, tests, prevues, statut) => {
     const jour = dash.params().today || new Date().toISOString().slice(0, 10), J = Date.parse(jour);
     const age = (d) => Math.round((J - Date.parse(d)) / 86400000);
     const out = [];
@@ -1063,6 +1158,9 @@ dash.calc('surveiller', {
     const derniere = acts.reduce((m, a) => (a.date > m ? a.date : m), '');
     if (!derniere) out.push({ niveau: 'info', quoi: 'inactif', texte: 'Aucune séance dans Nolio sur 6 mois' });
     else if (age(derniere) > 7) out.push({ niveau: age(derniere) > 14 ? 'alerte' : 'info', quoi: 'inactif', texte: `Pas de séance depuis ${age(derniere)} jours` });
+    const st = (statut || [])[0];
+    if (st && ['tension', 'non_productif'].includes(st.statut)) out.push({ niveau: 'alerte', quoi: 'statut', texte: `Statut : ${st.nom}` });
+    if (st && st.statut === 'desentrainement') out.push({ niveau: 'info', quoi: 'statut', texte: 'Statut : Désentraînement' });
     const t = [...(tests || [])].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
     if (!t) out.push({ niveau: 'info', quoi: 'test', texte: 'Pas encore de test 3′ / 12′' });
     else if (age(t.date) > 84) out.push({ niveau: 'info', quoi: 'test', texte: `Test 3′ / 12′ de plus de 12 semaines (${new Date(`${t.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })})` });
@@ -1409,11 +1507,17 @@ const table = (nom, cols, empile) => `<div class='lab-tablewrap'><table class='l
 const legende = (l) => `<div class='lab-legend'>${l.map(([t, i, tiret]) => `<span><i class='lab-sw${tiret ? ' lab-sw-dash' : ''}' ${tiret ? 'data-swatch-line' : 'data-swatch'}='${i}'></i>${t}</span>`).join('')}</div>`;
 const N = 'num';
 
-dash.sortie = ['charge', 'efforts', 'etat', 'semaine', 'matrix', 'matrix_score', 'endurance_durees', 'terrain', 'hebdo', 'cs', 'tests_vc', 'allures_vc', 'surveiller', 'predicteur', 'predicteur_info', 'cardio', 'derive', 'zones', 'intensite', 'vfc_tendance', 'fcr_tendance', 'dernieres'];
+dash.sortie = ['charge', 'efforts', 'etat', 'semaine', 'matrix', 'matrix_score', 'endurance_durees', 'terrain', 'hebdo', 'cs', 'tests_vc', 'allures_vc', 'statut', 'surveiller', 'predicteur', 'predicteur_info', 'cardio', 'derive', 'zones', 'intensite', 'vfc_tendance', 'fcr_tendance', 'dernieres'];
 
 // base = blocs déjà présents dans le site (VMA et zones, zones cardiaques, records)
 dash.html = (base, estMoi) => `<div class='lab'>
   ${base.hero}
+  <section id='statut'>
+    <h2>Ton statut d’entraînement</h2>
+    <div class='lab-statut'><span class='lab-pastille' id='statut-pastille'></span><div><div class='lab-big'>${V('statut', 'nom')}</div><p class='lab-sub'>${V('statut', 'message')}</p></div></div>
+    <ul class='lab-statut-liste'><li>${V('statut', 'prog_txt')}</li><li>${V('statut', 'vfc_txt')}</li><li>${V('statut', 'charge_txt')}</li></ul>
+  </section>
+
   <section id='forme'>
     <h2>Ta forme du moment</h2>
     <p class='lab-lede'>Forme à ${B('etat', 'tsb_txt')} (${V('etat', 'etat')}), fitness à ${B('etat', 'ctl')} (${V('etat', 'ctl_delta_txt')} en 4 semaines)<span id='lede-vfc'> et VFC moyenne sur 7 jours à ${B('etat', 'vfc_7')} ms, ${V('etat', 'vfc_statut')}</span>.</p>
@@ -1526,6 +1630,8 @@ dash.onData((el) => {
   const cacher = (id, vide, nom) => { const s = el.querySelector(`#${id}`); if (!s) return; s.hidden = !!vide; if (vide && nom) vides.push(nom); };
   cacher('forme', !l('etat').length, 'forme et fatigue');
   cacher('predicteur', !l('predicteur').some((r) => r.temps_s), 'chronos prédits');
+  const stt = l('statut')[0]; cacher('statut', !stt);
+  const pas = el.querySelector('#statut-pastille'); if (pas && stt) { pas.style.background = stt.couleur; pas.title = stt.nom; }
   cacher('bloc-tests-vc', !l('tests_vc').length); cacher('allures', !l('allures_vc').length);
   const pi = l('predicteur_info')[0] || {};
   cacher('pred-conseil', !pi.conseil_txt); cacher('pred-compare', !pi.compare_txt);

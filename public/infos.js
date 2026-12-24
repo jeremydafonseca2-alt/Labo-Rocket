@@ -9,6 +9,14 @@
       running: P('<b>VMA</b> : la dernière valeur enregistrée dans Nolio par ton coach. Le graphique reprend tes 10 dernières mesures.')
         + P('<b>Zones d’allure</b> : celles que ton coach a réglées dans Nolio pour la course à pied. Elles ne bougent que quand il les change.')
         + P('<b>Records 5 et 10 km</b> : voir le bloc Records plus bas.'),
+      statut: P('Un résumé à la manière des montres, calculé par le site avec ce que Nolio connaît de toi :')
+        + L(['<b>Charge</b> : tes 7 derniers jours face à ta moyenne des 4 semaines (tous sports). Optimale entre ×0,8 et ×1,3.',
+          '<b>Progression</b> : la VO2max que ta montre envoie à Nolio (Garmin par exemple), tes 10 derniers jours face aux 3 semaines d’avant ; sinon ta Vc au dernier test 3′ / 12′ face au précédent (test de moins de 8 semaines).',
+          '<b>VFC</b> : ta moyenne des 7 derniers jours face à ta norme des 2 mois d’avant, quand ta montre l’envoie à Nolio.'])
+        + L(['<b>Productif</b> : charge normale et forme qui progresse. <b>Maintien</b> : charge normale, forme stable. <b>Non productif</b> : charge normale mais forme qui baisse.',
+          '<b>Récupération</b> : charge plus légère que d’habitude. <b>Pic de forme</b> : charge réduite, fraîcheur et fitness intacts, idéal pour courir.',
+          '<b>Surcharge</b> : charge ×1,5 ou plus, ou très grosse fatigue. <b>Sous tension</b> : VFC sous ta norme. <b>Désentraînement</b> : charge en forte baisse et fitness en recul. <b>En pause</b> : pas de séance depuis 10 jours.'])
+        + P('Ce n’est pas le calcul d’une marque de montre : ce sont des règles simples, que ton coach garde en tête avec tes ressentis.'),
       forme: P('Nolio donne une charge à chaque séance, tous sports confondus (durée × intensité). À partir de là, Nolio calcule :')
         + L(['<b>Fitness (CTL)</b> : ta charge moyenne sur environ 6 semaines, ce que tu as construit.',
           '<b>Fatigue (ATL)</b> : ta charge moyenne sur environ 7 jours.',
