@@ -1,0 +1,7 @@
+{
+  "name": "labo-rocket",
+  "private": true,
+  "type": "module",
+  "description": "Le labo running et Hyrox des athlètes Rocket Riviera",
+  "engines": { "node": ">=20" }
+}

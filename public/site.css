@@ -1,0 +1,25 @@
+/* Polices hébergées sur le site (aucune requête vers Google) */
+@font-face{font-family:"Inter";font-style:normal;font-weight:400;font-display:swap;src:url(polices/inter-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Inter";font-style:normal;font-weight:500;font-display:swap;src:url(polices/inter-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Inter";font-style:normal;font-weight:600;font-display:swap;src:url(polices/inter-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:500;font-display:swap;src:url(polices/barlow-condensed-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:600;font-display:swap;src:url(polices/barlow-condensed-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:700;font-display:swap;src:url(polices/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+
+/* Connexion, accord, pied de page */
+.formulaire{display:grid;gap:10px;max-width:420px;margin:16px 0}
+.formulaire label{font-weight:600}
+.formulaire .btn{justify-self:start}
+.alerte{background:color-mix(in srgb,#c9353a 14%,transparent);border-radius:10px;padding:10px 14px;max-width:70ch}
+.code-mail{margin:16px 0}
+.code-mail summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mute)}
+.accord p{max-width:70ch}
+.case{display:flex;gap:12px;align-items:flex-start;max-width:70ch;margin:18px 0;cursor:pointer}
+.case input{width:24px;height:24px;min-height:0;flex:none;margin-top:2px;accent-color:var(--acc)}
+.pied{border-top:1px solid var(--line);margin-top:40px;padding:18px 0 28px;font-size:13px;color:var(--mute)}
+.pied .wrap{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+.pied a,.lien{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.lien{appearance:none;background:none;border:0;padding:0;font:inherit;cursor:pointer;min-height:44px}
+.pied a{min-height:44px;display:inline-flex;align-items:center}
+.tag.attente{background:color-mix(in srgb,#e0a100 20%,transparent);color:light-dark(#8a5a00,#f2c14e)}
+.accueil a,.accord a{color:inherit;text-decoration:underline;text-underline-offset:3px}

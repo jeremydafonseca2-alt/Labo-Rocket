@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tes données · Labo Rocket</title>
+<link rel="icon" href="logo-ovale.png">
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="style.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#001a38);--band:#002b5c;--bandink:#f4f6fb;--ink:light-dark(#0a1f3d,#eef2f8);--mute:light-dark(#53627a,#9fb0c8);--line:light-dark(#dde3ee,#1d3d66);--card:light-dark(#f3f6fb,#0a2a52);--acc:#f2b705}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif}
+.wrap{max-width:820px;margin:0 auto;padding:0 20px}
+header{background:var(--band);color:var(--bandink);padding:22px 0}
+header a{color:var(--bandink)}
+.brand{display:flex;align-items:center;gap:14px}
+.brand img{height:64px;width:auto}
+h1,h2{font-family:"Barlow Condensed",sans-serif;font-weight:700;line-height:1.1}
+h1{font-size:34px;margin:0}
+h2{font-size:24px;margin:32px 0 8px}
+main{padding:12px 0 20px}
+main p,main li{max-width:70ch}
+a{color:inherit;text-underline-offset:3px}
+.btn{appearance:none;border:0;background:var(--acc);color:#002b5c;font:600 15px Inter,sans-serif;padding:10px 16px;min-height:44px;border-radius:10px;cursor:pointer}
+.btn.warn{background:#c9353a;color:#fff}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+.note{font-size:13px;color:var(--mute)}
+.card{background:var(--card);border-radius:16px;padding:20px;margin:16px 0}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><img src="logo-ovale.png" alt="Rocket Riviera" width="168" height="240"><div><h1>Tes données</h1><a href="/">Retour à ton labo</a></div></div>
+</div></header>
+<main><div class="wrap">
+  <p>Le Labo Rocket montre à chaque athlète de Rocket Riviera ses propres repères d'entraînement. Voici ce qu'il contient, qui le voit et comment tout effacer.</p>
+
+  <h2>Qui est responsable</h2>
+  <p>Ton coach, Jerem (Rocket Riviera), qui t'entraîne et gère ce site. Pour toute question sur tes données, écris-lui directement.</p>
+
+  <h2>Ce que contient ton labo</h2>
+  <ul>
+    <li>Tes données d'entraînement venues de Nolio, la plateforme où ton coach te programme : séances, distances, durées, allures, fréquence cardiaque, variabilité cardiaque (VFC), charge d'entraînement, records.</li>
+    <li>Tes résultats de course : chronos que tu as donnés à ton coach, résultats Hyrox publiés.</li>
+    <li>Les calculs faits à partir de tout ça : VMA, zones, vitesse critique, prédictions, profil coureur, qualités Hyrox.</li>
+    <li>Ton adresse e-mail, pour te connecter.</li>
+  </ul>
+  <p>La fréquence cardiaque et la VFC sont des données de santé. Elles ne sont affichées qu'avec ton accord.</p>
+
+  <h2>Pourquoi</h2>
+  <p>Pour suivre ta progression et adapter ton entraînement. Rien d'autre : pas de publicité, pas de revente, pas de partage avec d'autres athlètes.</p>
+
+  <h2>Qui voit quoi</h2>
+  <p>Toi, tu vois uniquement ton labo. Ton coach voit le labo de chacun de ses athlètes. Personne d'autre. Cette règle est appliquée par la base de données elle-même, pas seulement par la page.</p>
+
+  <h2>Où sont tes données</h2>
+  <p>Dans une base de données hébergée en Europe (Supabase, région Union européenne). Le site lui-même est servi par Vercel. La lecture de Nolio se fait depuis le serveur du site, avec la clé de ton coach : ton navigateur ne contacte pas Nolio.</p>
+
+  <h2>Combien de temps</h2>
+  <p>Tant que ton coach t'entraîne. Si tu arrêtes, ou si tu retires ton accord, ton labo est effacé.</p>
+
+  <h2>Tes droits</h2>
+  <p>Tu peux demander à voir, corriger ou effacer tes données, ou retirer ton accord à tout moment. Demande à ton coach, ou utilise le bouton ci-dessous. Si tu penses que tes droits ne sont pas respectés, tu peux t'adresser à la CNIL (cnil.fr).</p>
+
+  <div class="card" id="compte">
+    <h2 style="margin-top:0">Ton accord</h2>
+    <p id="etat" class="note">Connecte-toi sur ton labo pour gérer ton accord ici.</p>
+    <div class="acts" id="actions" hidden>
+      <button class="btn warn" id="retirer">Retirer mon accord et effacer mon labo</button>
+    </div>
+    <div class="acts" id="confirmer" hidden>
+      <button class="btn warn" id="oui">Oui, tout effacer</button>
+      <button class="btn ghost" id="non">Annuler</button>
+    </div>
+    <p class="note" id="msg" role="status"></p>
+  </div>
+</div></main>
+<script src="vendor/supabase.js"></script>
+<script src="donnees.js"></script>
+</body>
+</html>

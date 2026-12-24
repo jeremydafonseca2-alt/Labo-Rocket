@@ -1,0 +1,11 @@
+{
+  "name": "labo-rocket-nuit",
+  "private": true,
+  "type": "module",
+  "description": "Mise à jour de nuit des labos",
+  "scripts": { "nuit": "node nuit.mjs" },
+  "dependencies": {
+    "@supabase/supabase-js": "2.121.0",
+    "playwright": "1.66.1"
+  }
+}
