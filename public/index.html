@@ -6,7 +6,11 @@
 <title>Labo Rocket</title>
 <meta name="description" content="Le labo running et Hyrox des athlètes Rocket Riviera.">
 <meta name="robots" content="noindex">
-<link rel="icon" href="logo-ovale.png">
+<link rel="icon" href="icone-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#002b5c">
+<meta name="apple-mobile-web-app-title" content="Labo Rocket">
 <link rel="stylesheet" href="site.css">
 <link rel="stylesheet" href="style.css">
 <style>
@@ -229,7 +233,7 @@ function drawRunning(L){
     ${recRows ? `<table class="stack"><thead><tr><th>Distance</th><th>12 derniers mois</th><th>Depuis toujours</th></tr></thead><tbody>${recRows}</tbody></table>` : '<p class="note">Pas encore de record enregistré.</p>'}
   </section>`;
   if (!L.run) return hero + blocHr + records + incomplet();
-  return sommaire([["running","VMA et zones"],["forme","Forme"],["predicteur","Chronos prédits"],["matrix","Profil coureur"],["records","Records"],["vitesse-critique","Vitesse critique"],["volume","Volume"],["cardio","Cardio"],["intensite","Intensité"],["recuperation","Récupération"],["seances","Séances"]]) + dashRun.html({ hero, hr: blocHr, records }, L.nolio === MOI);
+  return sommaire([["running","VMA et zones"],["forme","Forme"],["predicteur","Chronos prédits"],["matrix","Profil coureur"],["records","Records"],["vitesse-critique","Vitesse critique"],["allures","Tes allures"],["volume","Volume"],["cardio","Cardio"],["intensite","Intensité"],["recuperation","Récupération"],["seances","Séances"]]) + dashRun.html({ hero, hr: blocHr, records }, L.nolio === MOI);
 }
 const incomplet = () => '<p class="note">' + (isCoach ? 'Il manque une partie du tableau de bord dans ce labo : dans l’Espace coach, clique sur « Mettre à jour » sur sa ligne.' : 'Le reste de ton tableau de bord s’affichera à la prochaine mise à jour de ton labo par ton coach.') + '</p>';
 const sommaire = l => '<nav class="sommaire" aria-label="Aller à">'+l.map(([id,t]) => '<button type="button" data-vers="'+id+'">'+t+'</button>').join("")+'</nav>';
@@ -320,6 +324,19 @@ function blocNolio(){
     : "Nolio n'est pas relié. Touche le bouton, puis accepte sur la page de Nolio.";
   return `<div class="card nolio"><h3>Connexion Nolio</h3><p class="note">${esc(texte)}</p>${n && (n.oauth || relie) ? `<button class="btn ${relie ? "ghost" : ""}" data-act="nolio-connecter" ${off}>${relie ? "Reconnecter Nolio" : "Connecter Nolio"}</button>` : ""}</div>`;
 }
+// À surveiller : les signaux de chaque labo relié, les alertes d'abord
+function blocSurveiller(){
+  const lignes = coachRows.filter(r => r.uid && (r.surveiller || []).length).map(r => {
+    const al = r.surveiller.filter(x => x.niveau === "alerte"), inf = r.surveiller.filter(x => x.niveau !== "alerte");
+    return { r, al, inf };
+  }).sort((a, b) => b.al.length - a.al.length || b.inf.length - a.inf.length || a.r.nom.localeCompare(b.r.nom, "fr"));
+  const nbAl = lignes.filter(x => x.al.length).length;
+  const corps = lignes.length ? lignes.map(({ r, al, inf }) => `<tr><td><b>${esc(r.nolio === MOI ? "Moi" : r.nom)}</b>${r.maj ? `<br><span class="note">au ${esc(fdate(r.maj))}</span>` : ""}</td><td>${[...al.map(x => `<span class="tag attente">${esc(x.texte)}</span>`), ...inf.map(x => `<span class="note">${esc(x.texte)}</span>`)].join("<br>")}</td></tr>`).join("")
+    : `<tr><td colspan="2">Rien à signaler sur les labos reliés.</td></tr>`;
+  return `<h3>À surveiller${nbAl ? ` · ${nbAl} alerte${nbAl > 1 ? "s" : ""}` : ""}</h3>
+    <p class="note">D'après la dernière mise à jour de chaque labo : charge qui grimpe vite, grosse fatigue, ressenti plus dur, séances prévues non faites, plus de séance depuis une semaine, test trop ancien.</p>
+    <div class="scroll"><table class="stack surveiller"><thead><tr><th>Athlète</th><th>Signaux</th></tr></thead><tbody>${corps}</tbody></table></div>`;
+}
 function drawCoach(){
   const off = busy ? "disabled" : "", offN = busy || !mcp ? "disabled" : "";
   const rows = coachRows.map(r => {
@@ -327,7 +344,8 @@ function drawCoach(){
     const accord = !moi && r.uid ? (accords[r.uid] ? `<br><span class="note">Accord donné le ${esc(fdate(accords[r.uid].slice(0,10)))}</span>` : `<br><span class="tag attente">En attente de son accord</span>`) : "";
     const statut = r.uid ? `<span class="tag ok">${moi ? "Ton labo" : "Relié"}</span>${moi ? "" : `<br><span class="note">${esc(r.uid)}</span>`}${accord}${r.maj ? `<br><span class="note" data-maj="${id}">Mis à jour le ${esc(fdate(r.maj))}</span>` : ""}` : `<span class="tag">${moi ? "Pas encore créé" : "Pas encore relié"}</span>`;
     const tv = testsVc[r.nolio], vcTest = tv ? ((tv.d12 - tv.d3) / 540 * 3.6).toFixed(1).replace(".", ",") : "";
-    const ligneTest = tv ? `<br><span class="note">Test 3′/12′ : Vc ${vcTest} km/h (${esc(fdate(tv.date))})</span>` : "";
+    const nbT = tv?.historique?.length || (tv ? 1 : 0);
+    const ligneTest = tv ? `<br><span class="note">Test 3′/12′ : Vc ${vcTest} km/h (${esc(fdate(tv.date))})${nbT > 1 ? ` · ${nbT} tests` : ""}</span>` : "";
     const btnTest = `<button class="btn ghost" data-act="test" data-n="${id}" ${off}>Test 3′/12′</button>`;
     let act;
     if (askUnlink === r.nolio) act = `<div class="acts"><button class="btn warn" data-act="delier-oui" data-n="${id}" ${off}>Oui, délier</button><button class="btn ghost" data-act="delier-non">Annuler</button></div><span class="note">${esc(r.nom)} ne verra plus son labo tant que tu ne le relies pas à nouveau.</span>`;
@@ -342,6 +360,7 @@ function drawCoach(){
   return `<section class="coach" id="coach">
     <h2>Espace coach</h2>
     <p class="lead">Regarde d'abord l'aperçu d'un athlète : lui ne voit rien tant qu'il n'est pas relié. Chaque athlète ne voit que son propre labo.</p>
+    ${blocSurveiller()}
     <h3>Ouvrir son labo à un athlète</h3>
     <ol class="etapes">
       <li><b>Tape son adresse e-mail sur sa ligne</b>, puis « Relier ».</li>
@@ -400,7 +419,13 @@ app.addEventListener("click", async e => {
     }
     busy = true; render();
     try {
-      if (t) { await db.doc("coach/test_vc_"+r.nolio).set(t); testsVc[r.nolio] = t; } else { await db.doc("coach/test_vc_"+r.nolio).delete(); delete testsVc[r.nolio]; }
+      const ancien = testsVc[r.nolio], hist = ancien ? (ancien.historique || [{ d3: ancien.d3, d12: ancien.d12, date: ancien.date }]) : [];
+      // Un test par date : le nouveau remplace celui du même jour ; « Supprimer » retire le test affiché (le plus récent)
+      const reste = t ? [...hist.filter(x => x.date !== t.date), t] : hist.filter(x => !(ancien && x.date === ancien.date));
+      reste.sort((x, y) => x.date < y.date ? -1 : 1);
+      const dernier = reste[reste.length - 1];
+      if (dernier) { const doc = { ...dernier, historique: reste }; await db.doc("coach/test_vc_"+r.nolio).set(doc); testsVc[r.nolio] = doc; }
+      else { await db.doc("coach/test_vc_"+r.nolio).delete(); delete testsVc[r.nolio]; }
       askTest = "";
       const fait = t ? r.nom+" : test enregistré (Vc "+((t.d12 - t.d3) / 540 * 3.6).toFixed(1).replace(".", ",")+" km/h)." : r.nom+" : test supprimé.";
       busy = false;
@@ -484,7 +509,7 @@ async function build(r, avant, dire = msg){
   const [enduraw, testvc] = await Promise.all([lireDoc("coach/enduraw"), lireDoc("coach/test_vc_"+r.nolio)]);
   const chronos = base.chronos.map(x => ({ athlete: id, distance_m: x.d, temps_s: x.t, date: x.date, course: x.nom }));
   const remettre = dashRun.garder(); // le labo affiché reprend sa place juste après le calcul
-  dashRun.charger({ ...a.rows, chronos, enduraw: enduraw?.axes || [], roster: [{ id, nom: base.nom }], test_vc: testvc ? [testvc] : [] }, p);
+  dashRun.charger({ tests_nolio: [], prevues: [], cles: [], ...a.rows, chronos, enduraw: enduraw?.axes || [], roster: [{ id, nom: base.nom }], test_vc: testvc ? (testvc.historique || [testvc]) : [] }, p);
   const sorties = { ...(avant?.run?.sorties || {}) };
   dashRun.sortie.forEach(x => { const d = dashRun.data(x); if (d.status === "ok") sorties[x] = d.data; });
   remettre();
@@ -500,6 +525,16 @@ async function build(r, avant, dire = msg){
     charge: (a.rows.charge || vieux.charge || []).slice(-35),
     reglages: [{ id: "defaut", format: hx1?.format || "solo", sexe: base.sexe }, ...(reglage ? [{ ...reglage, id: id || "moi" }] : []), ...(ratios ? [{ ...ratios, id: "ratios" }] : [])]
   };
+  // À surveiller (Espace coach) : ce que l'onglet Running a repéré, plus le Test Jerem pour ceux qui font du Hyrox
+  const surv = Array.isArray(sorties.surveiller) ? [...sorties.surveiller] : [];
+  const il_y_a = d => Math.round((Date.parse(p.today) - Date.parse(d)) / 86400000);
+  const faitHyrox = donnees.seances.some(x => x.sport === "Hyrox" && il_y_a(x.date) <= 56) || base.hyrox.some(x => x.date && il_y_a(x.date) <= 365);
+  if (faitHyrox) {
+    const tj = donnees.tests.filter(x => x.secondes).map(x => x.date).sort().pop();
+    if (!tj) surv.push({ niveau: "info", quoi: "testjerem", texte: "Pas encore de Test Jerem" });
+    else if (il_y_a(tj) > 182) surv.push({ niveau: "info", quoi: "testjerem", texte: "Test Jerem de plus de 6 mois" });
+  }
+  base.surveiller = surv;
   const manques = [...(ctx.ok ? [] : ["tri des Hyrox et des treks"]), ...a.manques, ...b.manques];
   return { base, run: { nolio: r.nolio, maj: base.maj, params: { athlete: id, today: p.today }, sorties }, hx: { nolio: r.nolio, maj: base.maj, params: { athlete: id, today: p.today }, donnees }, manques };
 }
@@ -515,7 +550,7 @@ async function refreshOne(r, uid, { dire = msg, garde = () => true } = {}){
   await db.doc("labhx/"+uid).set(d.hx);
   await db.doc("labs/"+uid).set(d.base);
   if (!garde()) { for (const c of LABOS) await db.doc(c+"/"+uid).delete(); return null; }
-  r.uid = uid; r.maj = d.base.maj;
+  r.uid = uid; r.maj = d.base.maj; r.surveiller = d.base.surveiller || [];
   return Object.assign(assembler(d.base, d.run, d.hx), { suite: suite(d) });
 }
 
@@ -555,7 +590,7 @@ async function majDuJour(){
 async function loadCoach(){
   etatNolio();
   const snap = await db.collection("labs").get();
-  const linked = new Map(); snap.docs.forEach(d => { const x = d.data(); if (x.nolio && (d.id !== me || x.nolio === MOI)) linked.set(x.nolio, { uid: d.id, maj: x.maj }); });
+  const linked = new Map(); snap.docs.forEach(d => { const x = d.data(); if (x.nolio && (d.id !== me || x.nolio === MOI)) linked.set(x.nolio, { uid: d.id, maj: x.maj, surveiller: x.surveiller || [] }); });
   let roster = [], lu = false;
   if (mcp) {
     try {

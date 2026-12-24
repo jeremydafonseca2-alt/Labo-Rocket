@@ -46,7 +46,7 @@
           'les chronos ajoutés par ton coach.'])
         + P('Deux colonnes : les 12 derniers mois et depuis toujours. Les passages relevés pendant un Hyrox sont écartés : en salle, la montre se trompe souvent de distance et invente des records.'),
       'vitesse-critique': P('Le modèle relie distance et temps : distance = Vc × temps + D′. Le site l’alimente, dans l’ordre :')
-        + L(['<b>un test 3′ / 12′</b> saisi par ton coach (le plus fiable) : Vc = (distance en 12′ − distance en 3′) ÷ 9 minutes ;',
+        + L(['<b>un test 3′ / 12′ de moins de 6 mois</b> (le plus fiable), saisi par ton coach dans l’Espace coach ou dans Nolio (métriques « Test Vc 3 min » et « Test Vc 12 min », en mètres, le même jour) : Vc = (distance en 12′ − distance en 3′) ÷ 9 minutes ;',
           '<b>sinon tes efforts entiers</b> : courses et contre-la-montre de 2 à 20 minutes, courus d’un bloc, des 24 dernières semaines (gros points) ;',
           '<b>sinon une estimation</b> à partir de tes meilleurs passages de 3 à 20 minutes des 24 dernières semaines. Ils sont souvent pris au milieu d’efforts plus longs, donc pas faits à fond : la D′ sort alors trop basse.'])
         + P('Avec plusieurs points, le site trace la droite qui passe au plus près.')
@@ -54,7 +54,12 @@
           '<b>D′</b> = la distance que tu peux courir au-dessus de Vc avant de t’épuiser.',
           '<b>R²</b> : plus il est proche de 1, mieux les points sont alignés (pas de R² avec seulement deux points).',
           '<b>Chronos prédits</b> : voir le bloc du même nom, plus haut.'])
-        + P('Les passages relevés pendant un Hyrox ou un trek ne comptent pas. Sans effort vraiment à fond sur ces durées, la Vc est sous-estimée.'),
+        + P('Les passages relevés pendant un Hyrox ou un trek ne comptent pas. Sans effort vraiment à fond sur ces durées, la Vc est sous-estimée.')
+        + P('<b>Tes tests 3′ / 12′</b> : tous tes tests, avec la courbe de ta Vc dès le deuxième. Refaire le test toutes les 8 à 12 semaines suffit.'),
+      allures: P('Les 12 zones de ton coach, de Z1 Récup à Z12 Supra, exprimées en pourcentage de ta vitesse critique. Elles reprennent ses zones en % de VMA, avec une Vc d’environ 90 % de la VMA.')
+        + L(['<b>Allure</b> : de la plus rapide à la plus lente de la zone.',
+          '<b>% Vc</b> : par exemple, la zone 10 km va de 96 à 99 % de ta Vc, la zone Marathon de 84 à 89 %.'])
+        + P('Avec une Vc seulement estimée (sans test 3′ / 12′), toutes ces allures sortent un peu lentes.'),
       volume: P('Somme des kilomètres de tes séances et compétitions de course (route, tapis, trail), semaine par semaine du lundi au dimanche, sur 26 semaines. Les kilomètres courus pendant un Hyrox comptent. Les treks et la marche enregistrés en course ne comptent pas.'),
       cardio: P('À partir des courbes de fréquence cardiaque et d’allure de tes 30 dernières sorties d’au moins 20 minutes (16 semaines). Les sorties où le capteur décroche, les Hyrox enregistrés en course et les treks sont écartés.')
         + L(['<b>À gauche</b> : ta FC médiane pour chaque tranche de 0,5 km/h.',

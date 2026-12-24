@@ -50,7 +50,7 @@ function creerDash() {
 function datesNolio(id) {
   const pad = (n) => String(n).padStart(2, '0'), now = new Date();
   const back = (n) => { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-  return { athlete: id, today: back(0), d28: back(27), d56: back(55), d84: back(83), d90: back(89), d112: back(111), d168: back(167), d182: back(181), d365: back(364), dfut: back(-365) };
+  return { athlete: id, today: back(0), d14: back(13), d28: back(27), d56: back(55), d84: back(83), d90: back(89), d112: back(111), d168: back(167), d182: back(181), d365: back(364), dfut: back(-365) };
 }
 // Remplace les {{dates}} et retire l'athlète vide (= toi)
 function remplir(x, p) {
