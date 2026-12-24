@@ -16,13 +16,11 @@
           '<b>« en 4 semaines »</b> : ton fitness d’aujourd’hui moins celui d’il y a 28 jours.',
           '<b>VFC et FC de repos</b> : moyenne de tes 7 dernières mesures du matin, comparée aux 60 jours d’avant. La norme VFC = ta moyenne ± un écart type.'])
         + P('Une tuile manque ? Il faut au moins 14 mesures du matin dans Nolio pour la VFC et la FC de repos.'),
-      predicteur: P('Trois méthodes, sur tes 24 dernières semaines :')
-        + L(['<b>Vitesse critique</b> : à partir de tes meilleurs passages de 2 à 25 minutes.',
-          '<b>Méthode des sorties</b> : tes sorties dehors et tes courses projetées sur la distance, le récent compte plus.',
-          '<b>Courses</b> : ta course récente la plus parlante, transposée avec la loi de Riegel (modèle de Vickers et Vertosick pour le marathon). Les cross, trails et courses très vallonnées ne servent pas de référence.'])
-        + P('Chaque méthode est rejouée sur tes courses passées : celle qui s’est le moins trompée pèse le plus, et une erreur qui revient toujours dans le même sens est corrigée. Plus les trois sont d’accord et plus il y a de données, plus la fourchette est étroite et la confiance élevée.')
-        + P('<b>VO2max (5 et 10 km)</b> : formule de Daniels appliquée à tes chronos prédits. <b>Par la VMA</b> : VMA × 3,5.'),
-      bilan: P('Pour chacune de tes 6 dernières courses sur route, le site refait la prédiction avec seulement les données d’avant la course, puis la compare au temps réel. C’est ce test qui règle le poids de chaque méthode et la largeur de la fourchette.'),
+      predicteur: P('Tout part de ta vitesse critique (Vc) et de ta D′, les mêmes que dans le bloc Vitesse critique : un test 3′ / 12′ saisi par ton coach passe en priorité.')
+        + L(['<b>Du 1 500 m au 10 km</b> : chrono = (distance − D′) ÷ Vc.',
+          '<b>Semi et marathon</b> : on les court en dessous de sa Vc. Le marathon est pris à 85 % de ta Vc pour 45 km de course par semaine, un peu plus si tu cours plus, un peu moins si tu cours moins (de 78 à 95 %). Le semi est à mi-chemin entre ce pourcentage et 100 %. Le volume compte tes 12 dernières semaines.',
+          '<b>Fourchette</b> : ± 2 % jusqu’au 5 km, ± 2,5 % sur 10 km, ± 3,5 % sur semi, ± 5 % sur marathon, et 1 point de plus quand ta Vc n’est qu’estimée.'])
+        + P('Si ta Vc vient de passages pas faits à fond, les chronos sortent trop lents : un test 3′ / 12′ corrige ça. La dernière course sur route est là pour comparer, elle n’entre pas dans le calcul.'),
       matrix: P('Six axes notés de 0 à 100 d’après Nolio :')
         + L(['<b>Endurance</b> : découplage médian de tes sorties d’au moins 30 minutes (voir plus bas).',
           '<b>Montée et descente</b> : ce que tu tiens le mieux sur 10 minutes dans tes 5 sorties les plus vallonnées de l’année.',
@@ -49,7 +47,7 @@
         + L(['<b>Vc</b> = la pente de cette droite : la vitesse que tu peux tenir longtemps.',
           '<b>D′</b> = la distance que tu peux courir au-dessus de Vc avant de t’épuiser.',
           '<b>R²</b> : plus il est proche de 1, mieux les points sont alignés (pas de R² avec seulement deux points).',
-          '<b>Temps théoriques</b> = (distance − D′) ÷ Vc.'])
+          '<b>Chronos prédits</b> : voir le bloc du même nom, plus haut.'])
         + P('Les passages relevés pendant un Hyrox ou un trek ne comptent pas. Sans effort vraiment à fond sur ces durées, la Vc est sous-estimée.'),
       volume: P('Somme des kilomètres de tes séances et compétitions de course (route, tapis, trail), semaine par semaine du lundi au dimanche, sur 26 semaines. Les kilomètres courus pendant un Hyrox comptent. Les treks et la marche enregistrés en course ne comptent pas.'),
       cardio: P('À partir des courbes de fréquence cardiaque et d’allure de tes 30 dernières sorties d’au moins 20 minutes (16 semaines). Les sorties où le capteur décroche, les Hyrox enregistrés en course et les treks sont écartés.')

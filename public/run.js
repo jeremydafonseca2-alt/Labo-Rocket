@@ -36,33 +36,6 @@ const RUN_SOURCES = {
    "path": "real/competitions/"
   }
  },
- "rec24": {
-  "tool": "get_records",
-  "args": {
-   "athlete": "{{athlete}}",
-   "axis": "distance",
-   "category": "par",
-   "date_from": "{{d168}}",
-   "date_to": "{{today}}",
-   "sports": [
-    "spt_kNYHjuEzDJRiYCX"
-   ],
-   "top": 10,
-   "windows": [
-    800,
-    1000,
-    1500,
-    2000,
-    3000,
-    5000,
-    10000,
-    15000,
-    21097,
-    30000,
-    42195
-   ]
-  }
- },
  "efforts": {
   "tool": "get_records",
   "args": {
@@ -167,19 +140,6 @@ const RUN_SOURCES = {
    "path": "real/trainings/"
   }
  },
- "backtest": {
-  "tool": "nolio_api_read",
-  "args": {
-   "params": {
-    "athlete": "{{athlete}}",
-    "date_from": "{{d365}}",
-    "date_to": "{{today}}",
-    "fields": "id,name,date_start,sport,duration,distance,elevation_gain",
-    "limit": 100
-   },
-   "path": "real/competitions/"
-  }
- },
  "vallons": {
   "tool": "nolio_api_read",
   "args": {
@@ -277,7 +237,6 @@ const labRecords = ({ answer, ctx }) => {
   return { columns: ['fenetre', 'type', 'valeur', 'unite', 'date', 'seance', 'id'], rows };
 };
 dash.loader('efforts', { description: 'Meilleures allures par durée sur les 24 dernières semaines, une ligne par durée.', fn: labRecords });
-dash.loader('rec24', { description: 'Meilleures allures par distance sur les 24 dernières semaines, une ligne par distance.', fn: labRecords });
 
 // Temps par zone d'allure (les 12 zones Nolio, dans l'ordre)
 const labZones = ({ answer }) => {
@@ -529,20 +488,6 @@ dash.calc('cs', {
     if (pts.length < 3) return [];
     const f = fit(pts);
     return ligne(f.cs, f.dp, f.r2, pts, 'estimation', 'Estimation : meilleurs passages de 3 à 20 minutes, souvent pris dans des efforts plus longs');
-  },
-});
-
-dash.calc('predictions', {
-  inputs: ['cs'],
-  fn: (cs) => {
-    if (!cs.length) return [];
-    const { vc_ms, dprime_m } = cs[0];
-    const dur = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}h${String(m).padStart(2, '0')}'${String(x).padStart(2, '0')}` : `${m}'${String(x).padStart(2, '0')}`; };
-    const pace = (s) => { s = Math.round(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-    return [[1500, '1 500 m'], [3000, '3 000 m'], [5000, '5 km'], [10000, '10 km']].map(([d, label]) => {
-      const t = (d - dprime_m) / vc_ms;
-      return { distance: label, temps_txt: dur(t), allure_txt: `${pace((t / d) * 1000)}/km` };
-    });
   },
 });
 
@@ -803,8 +748,6 @@ dash.calc('dernieres', {
   },
 });
 
-// Prédicteur de course : trois méthodes, testées sur les courses passées de l’athlète, combinées avec une fourchette
-
 // Séances des 12 derniers mois, toutes les pages : le volume avant chaque course passée
 const labActivitesAn = async ({ answer, call, args, ctx = TRI_VIDE }) => {
   const T = (v) => (v && typeof v === 'object' && 'untrusted_text' in v ? v.untrusted_text : v);
@@ -830,174 +773,6 @@ const labActivitesAn = async ({ answer, call, args, ctx = TRI_VIDE }) => {
 };
 dash.loader('historique', { description: 'Une ligne par séance des 12 derniers mois (toutes les pages de Nolio) : sert à mesurer le volume avant chaque course passée.', fn: labActivitesAn });
 
-// Pour chaque course sur route passée : les meilleurs passages des 24 semaines qui la précèdent, lus jusqu’à la veille
-dash.loader('backtest', {
-  fn: async ({ answer, call, args, ctx }) => {
-    const T = (v) => (v && typeof v === 'object' && 'untrusted_text' in v ? v.untrusted_text : v);
-    if (!answer || answer.ok === false) throw new Error((answer && (answer.error?.message || answer.error || answer.message)) || 'Réponse Nolio invalide');
-    const STD = [5000, 10000, 21097, 42195];
-    const comps = ((answer.data && answer.data.data) || [])
-      .map((c) => ({ id: c.id, date: c.date_start, nom: T(c.name), sport: c.sport, km: c.distance && c.distance.value, s: c.duration && c.duration.value, dplus: c.elevation_gain && c.elevation_gain.value }))
-      .filter((c) => c.sport === 'spt_kNYHjuEzDJRiYCX' && c.km && c.s && (c.dplus == null || c.dplus / c.km <= 12) && !/\bcross\b|trail|ultra/i.test(c.nom || ''))
-      .map((c) => ({ ...c, std: STD.find((d) => c.km * 1000 >= d * 0.99 && c.km * 1000 <= d * 1.04) }))
-      .filter((c) => c.std)
-      .sort((a, b) => (a.date < b.date ? 1 : -1))
-      .slice(0, 6);
-    const recul = (d, n) => new Date(Date.parse(d) - n * 86400000).toISOString().slice(0, 10);
-    const rows = [];
-    for (const c of comps) {
-      let rep = null;
-      try {
-        rep = await call('get_records', { athlete: args.params.athlete, axis: 'distance', category: 'par', date_from: recul(c.date, 168), date_to: recul(c.date, 1), sports: ['spt_kNYHjuEzDJRiYCX'], top: 10, windows: [800, 1000, 1500, 2000, 3000, 5000, 10000, 15000, 21097, 30000, 42195] });
-      } catch (e) { rep = null; }
-      const base = { course_id: c.id, course_date: c.date, course_nom: c.nom, course_km: c.km, course_s: c.s, course_std: c.std };
-      const recs = rep && rep.ok !== false && rep.data && Array.isArray(rep.data.data) ? meilleursPassages(rep.data.data.filter((r) => !r.record_type || r.record_type === 'distance'), ctx) : null;
-      if (!recs) rows.push({ ...base, fenetre: null, valeur: null, date: null, lu: false });
-      else if (!recs.length) rows.push({ ...base, fenetre: null, valeur: null, date: null, lu: true });
-      else for (const r of recs) rows.push({ ...base, fenetre: r.inner_val, valeur: r.value, date: r.date, lu: true });
-      try { await new Promise((ok) => setTimeout(ok, 1500)); } catch (e) { /* pas de minuterie : on enchaîne */ }
-    }
-    return { columns: ['course_id', 'course_date', 'course_nom', 'course_km', 'course_s', 'course_std', 'fenetre', 'valeur', 'date', 'lu'], rows };
-  },
-});
-
-// Moteur de prédiction : trois méthodes indépendantes, puis combinaison pondérée et fourchette
-const labPredire = ({ jour, bests, courses, runs, calib }) => {
-  const t0 = Date.parse(jour);
-  const age = (d) => (t0 - Date.parse(d)) / 86400000;
-  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-  const STD = [5000, 10000, 21097, 42195];
-  const NOMS = { 800: '800 m', 1000: '1 km', 1500: '1 500 m', 2000: '2 km', 3000: '3 km', 5000: '5 km', 10000: '10 km', 15000: '15 km', 21097: 'semi', 30000: '30 km', 42195: 'marathon' };
-  const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-  const dateFr = (s) => `${Number(s.slice(8, 10))} ${MOIS[Number(s.slice(5, 7)) - 1]}`;
-  const nomD = (d) => { const k = Object.keys(NOMS).find((x) => Math.abs(d / Number(x) - 1) <= 0.04); return k ? NOMS[k] : `${(Math.round(d / 100) / 10).toString().replace('.', ',')} km`; };
-  // Volume : course (route, tapis, trail) des 12 dernières semaines, sur les semaines réellement couvertes par les données
-  const couverture = runs.length ? Math.min(84, Math.max(7, age(runs.reduce((m, r) => (r.date < m ? r.date : m), runs[0].date)) + 1)) : 84;
-  const kmSem = runs.filter((r) => r.categorie === 'Course' && r.km && age(r.date) >= 0 && age(r.date) < 84).reduce((a, r) => a + r.km, 0) / (couverture / 7);
-  const dehors = runs.filter((r) => r.sport === 'Course à pied' && age(r.date) >= 0 && age(r.date) <= 168);
-  const n = dehors.length;
-  const longue = dehors.reduce((m, r) => Math.max(m, r.km || 0), 0);
-  const route = courses.filter((c) => c.sport === 'Course à pied' && c.km >= 0.8 && c.duree_s && age(c.date) >= 0 && (c.dplus == null || c.dplus / c.km <= 15) && !/\bcross\b|trail|ultra/i.test(c.seance || c.nom || ''));
-  const recentes = route.filter((c) => age(c.date) <= 168);
-  const sources = recentes.map((c) => ({ d: c.km * 1000, t: c.duree_s, date: c.date, course: true }));
-  for (const b of bests) {
-    if (!(b.d > 0) || !(b.t > 0) || !b.date || age(b.date) < 0 || age(b.date) > 168) continue;
-    if (sources.some((s) => s.course && s.date === b.date && Math.abs(s.d / b.d - 1) < 0.08)) continue;
-    sources.push({ d: b.d, t: b.t, date: b.date, course: false });
-  }
-  const deficit = clamp((70 - kmSem) / 50, 0, 1);
-  // Exposant personnel : une course courte (≤ 10 km) et une longue (≥ 20 km) de l'année, si l'athlète a les deux
-  const annee = route.filter((c) => age(c.date) <= 365);
-  const courtes = annee.filter((c) => c.km <= 10.6), longues = annee.filter((c) => c.km >= 20);
-  const meilleure = (l, D) => l.reduce((b, c) => { const t = c.duree_s * Math.pow(D / (c.km * 1000), 1.06); return !b || t < b.t ? { c, t } : b; }, null);
-  let kPerso = null;
-  if (courtes.length && longues.length) {
-    const a = meilleure(courtes, 10000), b = meilleure(longues, 42195);
-    kPerso = clamp(Math.log(b.c.duree_s / a.c.duree_s) / Math.log((b.c.km * 1000) / (a.c.km * 1000)), 1.02, 1.18);
-  }
-  const extra = (dl) => (dl >= 20000 ? (0.08 * deficit + (longue < (0.6 * dl) / 1000 ? 0.01 : 0)) * (dl < 40000 ? 0.5 : 1) : 0);
-  // Vers le haut (d’une course courte à une longue) : l’endurance d’aujourd’hui compte (volume, sortie longue).
-  // Vers le bas (d’une course longue à une courte) : la course longue a été préparée, on garde un exposant modéré (1,07), ou ton exposant s’il est connu.
-  const kEntre = (cible, source) => {
-    const dl = Math.max(cible, source), ds = Math.min(cible, source);
-    if (cible < source && source >= 20000) return kPerso && ds <= 12000 ? 0.5 * kPerso + 0.5 * 1.07 : 1.07;
-    const base = 1.06 + extra(dl);
-    return kPerso && dl >= 20000 && ds <= 12000 ? 0.5 * kPerso + 0.5 * base : base;
-  };
-  const pM = clamp(0.85 + 0.00096 * (kmSem - 45), 0.78, 0.95);
-  const pS = clamp((1 + pM) / 2, 0.86, 0.97);
-  // Vitesse critique sur les meilleurs passages de 2 à 25 minutes des 24 semaines
-  const parD = new Map();
-  for (const s of sources) if (s.d <= 5300 && s.t >= 120 && s.t <= 1500) { const k = Math.round(s.d); if (!parD.has(k) || parD.get(k).t > s.t) parD.set(k, s); }
-  const pts = [...parD.values()];
-  let cs = null, dprime = null;
-  if (pts.length >= 2) {
-    const tmin = Math.min(...pts.map((p) => p.t)), tmax = Math.max(...pts.map((p) => p.t));
-    if (tmax / tmin >= 2) {
-      const mt = pts.reduce((a, p) => a + p.t, 0) / pts.length, md = pts.reduce((a, p) => a + p.d, 0) / pts.length;
-      const sxy = pts.reduce((a, p) => a + (p.t - mt) * (p.d - md), 0), sxx = pts.reduce((a, p) => a + (p.t - mt) ** 2, 0);
-      const pente = sxy / sxx, orig = md - pente * mt;
-      if (pente > 2 && pente < 7 && orig >= 0 && orig <= 800) { cs = pente; dprime = orig; }
-    }
-  }
-  const out = {};
-  for (const D of STD) {
-    const m = {};
-    // 1. Vitesse critique
-    if (cs) m.cs = { t: D <= 10000 ? (D - dprime) / cs : D / (cs * (D === 42195 ? pM : pS)), base: D <= 10000 ? `Vc ${(Math.round(cs * 36) / 10).toString().replace('.', ',')} km/h` : `${Math.round((D === 42195 ? pM : pS) * 100)} % de Vc` };
-    // 2. Façon Strava
-    if (n >= 20 && sources.length) {
-      const ps = [];
-      for (const s of sources) {
-        const ratio = D / s.d;
-        if (ratio > 12 || ratio < 1 / 12) continue;
-        const k = kEntre(D, s.d);
-        ps.push({ s, l: Math.log(s.t * Math.pow(ratio, k)), w: Math.pow(0.5, age(s.date) / 42) * Math.pow(1 + 2 * Math.abs(Math.log(ratio)), -2) * (s.course ? 1 : 0.5) });
-      }
-      if (ps.length) {
-        const lmin = Math.min(...ps.map((p) => p.l)), sw = ps.reduce((a, p) => a + p.w, 0);
-        const se = ps.reduce((a, p) => a + p.w * Math.exp(-(p.l - lmin) / 0.03), 0);
-        const top = ps.reduce((b, p) => (p.w * Math.exp(-(p.l - lmin) / 0.03) > b.w * Math.exp(-(b.l - lmin) / 0.03) ? p : b));
-        m.strava = { t: Math.exp(lmin - 0.03 * Math.log(se / sw)), base: `${top.s.course ? 'course' : 'passage'} ${nomD(top.s.d)} du ${dateFr(top.s.date)}` };
-      }
-    }
-    // 3. Dernières courses : Riegel (bien calibrée jusqu'au semi), Vickers et Vertosick pour le marathon
-    const pool = recentes.length ? recentes : route.filter((c) => age(c.date) <= 365);
-    if (pool.length) {
-      // La course de référence : récente, proche de la distance, et parmi les plus rapides une fois projetée (une sortie de groupe ou un ultra pèse peu)
-      const proj = (c) => c.duree_s * Math.pow(D / (c.km * 1000), kEntre(D, c.km * 1000));
-      const choisir = (l) => {
-        if (!l.length) return null;
-        const lmin = Math.min(...l.map((c) => Math.log(proj(c))));
-        const score = (c) => Math.pow(0.5, age(c.date) / 42) * Math.pow(1 + 2 * Math.abs(Math.log(D / (c.km * 1000))), -2) * Math.exp(-(Math.log(proj(c)) - lmin) / 0.03);
-        return l.reduce((b, c) => (!b || score(c) > score(b) ? c : b), null);
-      };
-      const marathons = pool.filter((c) => c.km * 1000 >= 42195 * 0.99 && c.km * 1000 <= 42195 * 1.04);
-      if (D === 42195 && !marathons.length) {
-        const ref = choisir(pool.filter((c) => c.km * 1000 >= 4900 && c.km * 1000 <= 21097 * 1.04));
-        if (ref) {
-          const vR = 42195 / (ref.duree_s * Math.pow(42195 / (ref.km * 1000), 1.07));
-          const v = 0.16018617 + 0.83076202 * vR + 0.06423826 * (kmSem / 1.609344 / 10);
-          let t = 42195 / v;
-          if (kPerso) t = Math.sqrt(t * proj(ref));
-          m.courses = { t, base: `${kPerso ? 'Vickers + ton exposant' : 'Vickers'} · ${nomD(ref.km * 1000)} du ${dateFr(ref.date)}`, ancienne: !recentes.length };
-        }
-      } else {
-        const ref = choisir(D === 42195 ? marathons : pool);
-        if (ref) m.courses = { t: proj(ref), base: `Riegel · ${nomD(ref.km * 1000)} du ${dateFr(ref.date)}`, ancienne: !recentes.length };
-      }
-    }
-    // Combinaison : poids par défaut, corrigés par l'historique de l'athlète
-    const W = { 5000: { cs: 0.4, strava: 0.3, courses: 0.3 }, 10000: { cs: 0.35, strava: 0.3, courses: 0.35 }, 21097: { cs: 0.25, strava: 0.35, courses: 0.4 }, 42195: { cs: 0.25, strava: 0.3, courses: 0.45 } }[D];
-    const SP = 0.03 * 0.03;
-    let sw = 0, sl = 0;
-    const ls = [];
-    for (const k of Object.keys(m)) {
-      const c = calib && calib[k] && calib[k].n ? calib[k] : null;
-      const biais = c ? (c.biais * c.n) / (c.n + 2) : 0;
-      const mse = c ? (c.n * c.mse + 2 * SP) / (c.n + 2) : SP;
-      const l = Math.log(m[k].t) - biais;
-      m[k].tc = Math.exp(l);
-      // Sans course récente, la méthode façon Strava ne repose que sur des passages de séance (souvent pas à fond) : elle pèse moitié moins ; une course de plus de 24 semaines pèse un peu moins
-      const fiab = k === 'strava' && !recentes.length ? 0.5 : k === 'courses' && m.courses.ancienne ? 0.7 : 1;
-      const w = W[k] * fiab * (SP / mse);
-      m[k].w = w; sw += w; sl += w * l; ls.push(l);
-    }
-    if (!sw) { out[D] = { D, methodes: m, t: null }; continue; }
-    for (const k of Object.keys(m)) m[k].part = m[k].w / sw;
-    const lf = sl / sw;
-    const ecart = ls.length > 1 ? (Math.max(...ls) - Math.min(...ls)) / 2 : 0.02;
-    let base = { 5000: 0.02, 10000: 0.025, 21097: 0.03, 42195: 0.045 }[D];
-    if (calib && calib.ens && calib.ens.n >= 2) base = (2 * base + calib.ens.n * calib.ens.mae) / (2 + calib.ens.n);
-    if (!recentes.length) base += 0.01;
-    if (n < 20) base += 0.015;
-    const h = Math.sqrt(base * base + ecart * ecart);
-    const ref0 = { 5000: 0.02, 10000: 0.025, 21097: 0.03, 42195: 0.045 }[D];
-    out[D] = { D, methodes: m, t: Math.exp(lf), bas: Math.exp(lf - h), haut: Math.exp(lf + h), h, confiance: h <= 1.2 * ref0 ? 'élevée' : h <= 1.8 * ref0 ? 'moyenne' : 'faible' };
-  }
-  return { out, n, kmSem, longue, cs, dprime, pM, pS, kPerso, recentes: recentes.length, sources: sources.length };
-};
-
 // Mise en forme partagée par les calculs ci-dessous
 const labF = {
   hms: (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}h${String(m).padStart(2, '0')}'${String(x).padStart(2, '0')}` : `${m}'${String(x).padStart(2, '0')}`; },
@@ -1013,112 +788,66 @@ const labOfficiel = (courses, chronos, athlete) => courses.map((c) => {
   return o ? { ...c, km: o.distance_m / 1000, duree_s: o.temps_s, officiel: true } : c;
 });
 
-dash.calc('bilan', {
-  inputs: ['backtest', 'courses', 'historique', 'chronos', 'qui'],
-  fn: (backtest, courses, historique, chronos, qui) => {
-    const athlete = qui && qui[0] ? qui[0].id : '';
-    const off = labOfficiel(courses, chronos, athlete);
-    const groupes = new Map();
-    for (const r of backtest) { if (!groupes.has(r.course_id)) groupes.set(r.course_id, []); groupes.get(r.course_id).push(r); }
-    const out = [];
-    for (const [cid, rs] of groupes) {
-      const r0 = rs[0];
-      const D = r0.course_std;
-      const o = off.find((c) => c.id === cid);
-      const reel = o && o.officiel ? o.duree_s : r0.course_s;
-      const bests = rs.filter((x) => x.fenetre && x.valeur).map((x) => ({ d: x.fenetre, t: (x.valeur * x.fenetre) / 1000, date: x.date }));
-      const avant = (x) => x.date && x.date < r0.course_date;
-      const res = labPredire({ jour: r0.course_date, bests, courses: off.filter(avant), runs: [...historique, ...courses].filter(avant), calib: null });
-      const p = res.out[D];
-      const e = (t) => (t ? Math.log(t / reel) : null);
-      const m = p.methodes;
-      out.push({
-        cle: cid, date: r0.course_date, course: r0.course_nom, distance: labF.nom[D], d: D,
-        reel_s: Math.round(reel), reel_txt: labF.hms(reel) + (o && o.officiel ? ' (officiel)' : ''),
-        predit_s: p.t ? Math.round(p.t) : null, predit_txt: p.t ? labF.hms(p.t) : '—',
-        ecart: e(p.t), ecart_txt: r0.lu ? labF.pct(e(p.t)) : 'données indisponibles',
-        cs_e: m.cs ? e(m.cs.t) : null, cs_ecart_txt: m.cs ? labF.pct(e(m.cs.t)) : '—',
-        strava_e: m.strava ? e(m.strava.t) : null, strava_ecart_txt: m.strava ? labF.pct(e(m.strava.t)) : '—',
-        courses_e: m.courses ? e(m.courses.t) : null, courses_ecart_txt: m.courses ? labF.pct(e(m.courses.t)) : '—',
-      });
-    }
-    return out.sort((a, b) => (a.date < b.date ? 1 : -1));
-  },
-});
-
-dash.calc('calibration', {
-  inputs: ['bilan'],
-  fn: (bilan) => {
-    const agg = (k) => {
-      const es = bilan.map((r) => r[k]).filter((x) => x != null && isFinite(x));
-      const n = es.length;
-      return { n, biais: n ? es.reduce((a, x) => a + x, 0) / n : 0, mse: n ? es.reduce((a, x) => a + x * x, 0) / n : 0, mae: n ? es.reduce((a, x) => a + Math.abs(x), 0) / n : 0 };
-    };
-    const cs = agg('cs_e'), strava = agg('strava_e'), courses = agg('courses_e'), ens = agg('ecart');
-    return [{
-      n_courses: bilan.length,
-      cs_n: cs.n, cs_biais: cs.biais, cs_mse: cs.mse,
-      strava_n: strava.n, strava_biais: strava.biais, strava_mse: strava.mse,
-      courses_n: courses.n, courses_biais: courses.biais, courses_mse: courses.mse,
-      ens_n: ens.n, ens_mae: ens.mae, ens_biais: ens.biais,
-    }];
-  },
-});
+// Chronos prédits : tout part de la vitesse critique du bloc « Vitesse critique » (test 3′ / 12′ en priorité)
+// Jusqu'au 10 km : (distance − D′) ÷ Vc. Semi et marathon : un pourcentage de Vc qui dépend du volume.
+const labVolume = (runs, jour) => {
+  const age = (d) => (Date.parse(jour) - Date.parse(d)) / 86400000;
+  const course = runs.filter((r) => r.categorie === 'Course' && r.km && r.date);
+  // Semaines réellement couvertes par les données (12 au plus), pour ne pas diluer un athlète arrivé récemment
+  const couverture = course.length ? Math.min(84, Math.max(7, age(course.reduce((m, r) => (r.date < m ? r.date : m), course[0].date)) + 1)) : 84;
+  return course.filter((r) => age(r.date) >= 0 && age(r.date) < 84).reduce((a, r) => a + r.km, 0) / (couverture / 7);
+};
 
 dash.calc('predicteur', {
-  inputs: ['rec24', 'courses', 'seances', 'chronos', 'calibration', 'qui'],
-  fn: (rec24, courses, seances, chronos, calibration, qui) => {
-    const athlete = qui && qui[0] ? qui[0].id : '';
+  inputs: ['cs', 'seances', 'courses'],
+  fn: (cs, seances, courses) => {
+    if (!cs.length || !(cs[0].vc_ms > 0)) return [];
+    const { vc_ms: vc, dprime_m: dp, source } = cs[0];
     const jour = dash.params().today || new Date().toISOString().slice(0, 10);
-    const c0 = calibration[0];
-    const calib = c0 ? {
-      cs: { n: c0.cs_n, biais: c0.cs_biais, mse: c0.cs_mse }, strava: { n: c0.strava_n, biais: c0.strava_biais, mse: c0.strava_mse },
-      courses: { n: c0.courses_n, biais: c0.courses_biais, mse: c0.courses_mse }, ens: { n: c0.ens_n, mae: c0.ens_mae },
-    } : null;
-    const off = labOfficiel(courses, chronos, athlete);
-    const bests = rec24.filter((r) => r.type === 'distance' && r.valeur > 0).map((r) => ({ d: r.fenetre, t: (r.valeur * r.fenetre) / 1000, date: r.date }));
-    const res = labPredire({ jour, bests, courses: off, runs: [...seances, ...courses], calib });
-    const noms = { cs: 'Vc', strava: 'sorties', courses: 'courses' };
-    return [5000, 10000, 21097, 42195].map((D) => {
-      const p = res.out[D];
-      const m = p.methodes;
-      const meta = { sorties: res.n, km_sem: Math.round(res.kmSem * 10) / 10, longue_km: Math.round(res.longue * 10) / 10, courses_24s: res.recentes, k_perso: res.kPerso == null ? null : Math.round(res.kPerso * 1000) / 1000 };
-      if (!p.t) return { distance: labF.nom[D], d: D, temps_s: null, temps_txt: '—', fourchette_txt: '—', allure_txt: '—', confiance: 'pas assez de données', marge_txt: '—', cs_txt: '—', strava_txt: '—', courses_txt: '—', reference_txt: '—', poids_txt: '—', vdot: null, vdot_txt: '—', ...meta };
-      const v = labF.vdot(D, p.t);
+    const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+    const kmSem = labVolume([...seances, ...courses], jour);
+    const pM = clamp(0.85 + 0.00096 * (kmSem - 45), 0.78, 0.95);
+    const pS = clamp((1 + pM) / 2, 0.86, 0.97);
+    const plus = source === 'estimation' ? 0.01 : 0;
+    // Fourchette courte pour tenir sur téléphone : à la minute au-delà d'une heure
+    const court = (x) => { if (x < 3600) return labF.hms(x); const m = Math.round(x / 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
+    return [[1500, '1 500 m', 0.02], [3000, '3 km', 0.02], [5000, '5 km', 0.02], [10000, '10 km', 0.025], [21097, 'Semi', 0.035], [42195, 'Marathon', 0.05]].map(([D, nom, marge]) => {
+      const pct = D === 42195 ? pM : D === 21097 ? pS : null;
+      const t = pct ? D / (vc * pct) : (D - dp) / vc;
+      const h = marge + plus;
       return {
-        distance: labF.nom[D], d: D, temps_s: Math.round(p.t), temps_txt: labF.hms(p.t),
-        fourchette_txt: `${labF.hms(p.bas)} – ${labF.hms(p.haut)}`, allure_txt: labF.allure((p.t / D) * 1000),
-        confiance: p.confiance, marge_txt: `± ${labF.fr1(p.h * 100)} %`,
-        cs_txt: m.cs ? labF.hms(m.cs.t) : '—', strava_txt: m.strava ? labF.hms(m.strava.t) : '—', courses_txt: m.courses ? labF.hms(m.courses.t) : '—',
-        reference_txt: m.courses ? m.courses.base + (m.courses.ancienne ? ' (plus de 24 sem.)' : '') : '—',
-        poids_txt: Object.keys(m).map((k) => `${noms[k]} ${Math.round(m[k].part * 100)} %`).join(' · '),
-        vdot: Math.round(v * 10) / 10, vdot_txt: labF.fr1(v), ...meta,
+        distance: nom, d: D, temps_s: Math.round(t), temps_txt: labF.hms(t), allure_txt: labF.allure((t / D) * 1000).replace('/km', ''),
+        fourchette_txt: `${court(t * (1 - h))}–${court(t * (1 + h))}`, marge_txt: `± ${labF.fr1(h * 100)} %`,
+        calcul_txt: pct ? `${Math.round(pct * 100)} % de Vc` : 'Vc et D′',
+        pct: pct ? Math.round(pct * 1000) / 1000 : null, km_sem: Math.round(kmSem * 10) / 10,
       };
     });
   },
 });
 
 dash.calc('predicteur_info', {
-  inputs: ['predicteur', 'calibration', 'vma'],
-  fn: (predicteur, calibration, vma) => {
-    const r0 = predicteur[0];
-    if (!r0) return [];
-    const c0 = calibration[0] || { n_courses: 0, ens_n: 0 };
-    let resume = `${r0.sorties} sorties dehors sur 24 semaines · ${labF.fr1(r0.km_sem)} km de course par semaine (12 dernières) · plus longue sortie ${labF.fr1(r0.longue_km)} km · ${r0.courses_24s} course${r0.courses_24s > 1 ? 's' : ''} sur route en 24 semaines.`;
-    if (r0.k_perso != null) resume += ` Ton exposant d’endurance (course courte → longue) : ${String(r0.k_perso).replace('.', ',')} (1,06 = profil endurant, 1,10 et plus = l’endurance limite).`;
-    if (r0.sorties < 20) resume += ' Moins de 20 sorties dehors : la méthode des sorties ne peut pas calculer.';
-    const calib_txt = c0.ens_n
-      ? `Testé sur ${c0.ens_n} course${c0.ens_n > 1 ? 's' : ''} passée${c0.ens_n > 1 ? 's' : ''} : écart moyen ${labF.fr1(c0.ens_mae * 100)} %, ${c0.ens_biais > 0.005 ? 'plutôt trop lent' : c0.ens_biais < -0.005 ? 'plutôt trop rapide' : 'sans biais net'}. Les prédictions du jour sont corrigées d’après ces courses.`
-      : 'Aucune course sur route des 12 mois à tester : poids et fourchettes par défaut. Le prédicteur s’affinera avec les prochaines courses.';
-    const courts = predicteur.filter((r) => r.d <= 10000 && r.vdot != null).map((r) => r.vdot);
-    const perf = courts.length ? courts.reduce((a, x) => a + x, 0) / courts.length : null;
-    const v = [...vma].filter((x) => x.valeur > 0).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-    return [{
-      resume, calib_txt,
-      vo2_perf: perf == null ? null : Math.round(perf * 10) / 10, vo2_perf_txt: perf == null ? '—' : labF.fr1(perf),
-      vo2_vma_txt: v ? `${labF.fr1(v.valeur * 3.5)} (VMA ${labF.fr1(v.valeur)})` : '—',
-      sorties_txt: String(r0.sorties), km_sem_txt: `${labF.fr1(r0.km_sem)} km/sem`,
-    }];
+  inputs: ['predicteur', 'cs', 'courses', 'chronos', 'qui'],
+  fn: (predicteur, cs, courses, chronos, qui) => {
+    if (!predicteur.length || !cs.length) return [];
+    const c = cs[0], semi = predicteur.find((r) => r.d === 21097), mara = predicteur.find((r) => r.d === 42195);
+    const calcul_txt = `Ta Vc : ${c.vc_txt} et ta D′ : ${c.dprime_txt} (${c.source_txt.charAt(0).toLowerCase()}${c.source_txt.slice(1)}). `
+      + `Semi à ${Math.round(semi.pct * 100)} % de ta Vc et marathon à ${Math.round(mara.pct * 100)} %, d’après tes ${labF.fr1(mara.km_sem)} km de course par semaine (12 dernières semaines).`;
+    const conseil_txt = c.source === 'estimation'
+      ? 'Ta Vc est estimée sur des passages souvent pris dans des séances ou des cross, pas faits à fond : elle est sans doute un peu basse, et les chronos un peu lents. Un test 3′ / 12′ la rend fiable.'
+      : '';
+    // Pour comparer : la dernière course sur route des 12 mois (chrono officiel s'il a été saisi)
+    const athlete = qui && qui[0] ? qui[0].id : '';
+    const jour = Date.parse(dash.params().today || new Date().toISOString().slice(0, 10));
+    const NOMS = { 1500: '1 500 m', 3000: '3 km', 5000: '5 km', 10000: '10 km', 15000: '15 km', 21097: 'semi', 42195: 'marathon' };
+    const nomD = (d) => { const k = Object.keys(NOMS).find((x) => Math.abs(d / Number(x) - 1) <= 0.04); return k ? NOMS[k] : `${labF.fr1(d / 1000)} km`; };
+    const route = labOfficiel(courses, chronos, athlete)
+      .filter((x) => x.sport === 'Course à pied' && x.km >= 0.8 && x.duree_s && (jour - Date.parse(x.date)) / 86400000 <= 365 && (x.dplus == null || x.dplus / x.km <= 15) && !/\bcross\b|trail|ultra/i.test(x.seance || x.nom || ''))
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
+    const der = route[0];
+    const compare_txt = der
+      ? `Pour comparer : ta dernière course sur route, ${der.seance || der.nom || 'course'} (${nomD(der.km * 1000)}), en ${labF.hms(der.duree_s)}${der.officiel ? ' (officiel)' : ''} le ${new Date(`${der.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}.`
+      : '';
+    return [{ calcul_txt, conseil_txt, compare_txt }];
   },
 });
 
@@ -1162,14 +891,8 @@ const labTable = (name, id, key, colonnes) => {
     }));
   });
 };
-labTable('t-pred', 'predictions', 'distance', [{ k: 'distance' }, { k: 'temps_txt', cls: 'num' }, { k: 'allure_txt', cls: 'num' }]);
 labTable('t-predicteur', 'predicteur', 'distance', [
-  { k: 'distance' }, { k: 'temps_txt', cls: 'num' }, { k: 'fourchette_txt', cls: 'num' }, { k: 'allure_txt', cls: 'num' }, { k: 'confiance' },
-  { k: 'cs_txt', cls: 'num' }, { k: 'strava_txt', cls: 'num' }, { k: 'courses_txt', cls: 'num' }, { k: 'reference_txt' },
-]);
-labTable('t-bilan', 'bilan', 'cle', [
-  { k: 'date', f: (r) => lab.fdy(lab.parse(r.date)) }, { k: 'course' }, { k: 'distance' }, { k: 'reel_txt', cls: 'num' }, { k: 'predit_txt', cls: 'num' },
-  { k: 'ecart_txt', cls: 'num' }, { k: 'cs_ecart_txt', cls: 'num' }, { k: 'strava_ecart_txt', cls: 'num' }, { k: 'courses_ecart_txt', cls: 'num' },
+  { k: 'distance' }, { k: 'temps_txt', cls: 'num' }, { k: 'allure_txt', cls: 'num' }, { k: 'fourchette_txt', cls: 'num' },
 ]);
 const moi = () => !dash.params().athlete;
 labTable('t-matrix', 'matrix', 'axe', () => [
@@ -1440,7 +1163,7 @@ const table = (nom, cols, empile) => `<div class='lab-tablewrap'><table class='l
 const legende = (l) => `<div class='lab-legend'>${l.map(([t, i, tiret]) => `<span><i class='lab-sw${tiret ? ' lab-sw-dash' : ''}' ${tiret ? 'data-swatch-line' : 'data-swatch'}='${i}'></i>${t}</span>`).join('')}</div>`;
 const N = 'num';
 
-dash.sortie = ['charge', 'efforts', 'etat', 'semaine', 'matrix', 'matrix_score', 'endurance_durees', 'terrain', 'hebdo', 'cs', 'predictions', 'predicteur', 'predicteur_info', 'bilan', 'cardio', 'derive', 'zones', 'intensite', 'vfc_tendance', 'fcr_tendance', 'dernieres'];
+dash.sortie = ['charge', 'efforts', 'etat', 'semaine', 'matrix', 'matrix_score', 'endurance_durees', 'terrain', 'hebdo', 'cs', 'predicteur', 'predicteur_info', 'cardio', 'derive', 'zones', 'intensite', 'vfc_tendance', 'fcr_tendance', 'dernieres'];
 
 // base = blocs déjà présents dans le site (VMA et zones, zones cardiaques, records)
 dash.html = (base, estMoi) => `<div class='lab'>
@@ -1465,16 +1188,11 @@ dash.html = (base, estMoi) => `<div class='lab'>
 
   <section id='predicteur'>
     <h2>Tes chronos prédits</h2>
-    <p class='lab-sub'>Trois méthodes calculées sur tes 24 dernières semaines (vitesse critique, méthode des sorties, courses récentes), combinées puis réglées sur tes courses passées. Parcours plat et conditions normales supposés.</p>
-    ${table('t-predicteur', [['Distance'], ['Prédiction', N], ['Fourchette', N], ['Allure', N], ['Confiance'], ['Vitesse critique', N], ['Méthode des sorties', N], ['Courses', N], ['Course de référence']], true)}
-    <p class='lab-sub lab-apres'>${V('predicteur_info', 'resume')}</p>
-    <div class='lab-mini'>${mini('VO2max estimée (5 et 10 km)', 'predicteur_info', 'vo2_perf_txt')}${mini('VO2max par la VMA × 3,5', 'predicteur_info', 'vo2_vma_txt')}${mini('Sorties dehors, 24 semaines', 'predicteur_info', 'sorties_txt')}${mini('Volume, 12 semaines', 'predicteur_info', 'km_sem_txt')}</div>
-    <div id='bilan'>
-      <h3>Prévu la veille et réalisé</h3>
-      <p class='lab-sub'>Tes 6 dernières courses sur route des 12 mois : ce que chaque méthode aurait prédit avec les seules données d’avant la course. Écart positif : prédiction trop lente ; négatif : trop rapide.</p>
-      ${table('t-bilan', [['Date'], ['Course'], ['Distance'], ['Réel', N], ['Prédit la veille', N], ['Écart', N], ['Vc', N], ['Sorties', N], ['Courses', N]], true)}
-    </div>
-    <p class='lab-sub lab-apres'>${V('predicteur_info', 'calib_txt')}</p>
+    <p class='lab-sub'>Calculés à partir de ta vitesse critique (voir le bloc Vitesse critique). Parcours plat et conditions normales supposés.</p>
+    ${table('t-predicteur', [['Distance'], ['Chrono', N], ['Allure /km', N], ['Fourchette', N]])}
+    <p class='lab-sub lab-apres'>${V('predicteur_info', 'calcul_txt')}</p>
+    <p class='lab-sub' id='pred-conseil'>${V('predicteur_info', 'conseil_txt')}</p>
+    <p class='lab-sub' id='pred-compare'>${V('predicteur_info', 'compare_txt')}</p>
   </section>
 
   <section id='matrix'>
@@ -1495,8 +1213,7 @@ dash.html = (base, estMoi) => `<div class='lab'>
     <p class='lab-sub'>La vitesse que tu peux tenir longtemps sans t’épuiser, et D′, ta réserve au-dessus. Calculée en priorité sur un test 3′ / 12′, sinon sur tes 24 dernières semaines : courses et contre-la-montre de 2 à 20 minutes courus d’un bloc (gros points), ou à défaut tes meilleurs passages.</p>
     <p class='lab-sub'>Calcul : ${V('cs', 'source_txt')}</p>
     <div class='lab-mini'>${mini('Vc', 'cs', 'vc_txt')}${mini('Allure Vc', 'cs', 'vc_allure_txt')}${mini('D′', 'cs', 'dprime_txt')}${mini('Ajustement R²', 'cs', 'r2_txt')}</div>
-    <div class='lab-split'><div class='lab-chart' data-draw='cs-chart'></div>
-    <div><h3>Temps théoriques</h3>${table('t-pred', [['Distance'], ['Temps', N], ['Allure', N]])}</div></div>
+    <div class='lab-chart' data-draw='cs-chart'></div>
   </section>
 
   <section id='volume'>
@@ -1550,7 +1267,8 @@ dash.onData((el) => {
   const cacher = (id, vide, nom) => { const s = el.querySelector(`#${id}`); if (!s) return; s.hidden = !!vide; if (vide && nom) vides.push(nom); };
   cacher('forme', !l('etat').length, 'forme et fatigue');
   cacher('predicteur', !l('predicteur').some((r) => r.temps_s), 'chronos prédits');
-  cacher('bilan', !l('bilan').length);
+  const pi = l('predicteur_info')[0] || {};
+  cacher('pred-conseil', !pi.conseil_txt); cacher('pred-compare', !pi.compare_txt);
   cacher('matrix', !l('matrix').some((r) => r.score != null && r.axe !== 'Résilience'), 'Profil coureur');
   cacher('endurance', !l('endurance_durees').some((r) => r.sorties));
   cacher('terrain', !l('terrain').length);
