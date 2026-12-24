@@ -19,8 +19,8 @@ jobs:
     env:
       TZ: Europe/Paris
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -37,5 +37,6 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           NOLIO_PAT: ${{ secrets.NOLIO_PAT }}
+          NOLIO_PAD: ${{ secrets.NOLIO_PAD }}
           NOLIO_CLIENT_ID: ${{ secrets.NOLIO_CLIENT_ID }}
           NOLIO_CLIENT_SECRET: ${{ secrets.NOLIO_CLIENT_SECRET }}

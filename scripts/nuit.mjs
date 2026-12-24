@@ -12,7 +12,8 @@ import { fournisseurJeton } from '../lib/oauth.js';
 
 const ici = path.dirname(fileURLToPath(import.meta.url));
 const racine = path.resolve(ici, '..', 'public');
-const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, NOLIO_PAT, NOLIO_CLIENT_ID, NOLIO_CLIENT_SECRET } = process.env;
+const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, NOLIO_CLIENT_ID, NOLIO_CLIENT_SECRET } = process.env;
+const NOLIO_PAT = process.env.NOLIO_PAT || process.env.NOLIO_PAD;
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !(NOLIO_PAT || (NOLIO_CLIENT_ID && NOLIO_CLIENT_SECRET))) {
   console.error('Il manque un secret : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, et NOLIO_PAT ou NOLIO_CLIENT_ID + NOLIO_CLIENT_SECRET.');
   process.exit(1);
