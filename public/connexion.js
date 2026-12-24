@@ -137,7 +137,6 @@
       <a href="/confidentialite.html">Tes données</a>
       <a href="/mentions-legales.html">Mentions légales</a>
       <a href="/cgu.html">Conditions d'utilisation</a>
-      <a href="/cgv.html">Conditions de vente</a>
       ${email ? '<button class="lien" id="sortir">Se déconnecter</button>' : ""}</div>`;
     if (email) $("sortir").addEventListener("click", async () => { await sb.auth.signOut(); location.replace("/"); });
   }
