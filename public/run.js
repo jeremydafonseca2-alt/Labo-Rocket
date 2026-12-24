@@ -153,6 +153,19 @@ const RUN_SOURCES = {
    "path": "real/trainings/"
   }
  },
+ "cles": {
+  "tool": "nolio_api_read",
+  "args": {
+   "params": {
+    "athlete": "{{athlete}}",
+    "date_from": "{{d112}}",
+    "date_to": "{{today}}",
+    "fields": "id,name,date_start,sport,duration,distance",
+    "limit": 100
+   },
+   "path": "real/trainings/"
+  }
+ },
  "flux": {
   "tool": "nolio_api_read",
   "args": {
@@ -294,6 +307,64 @@ dash.loader('flux', {
       });
     }
     return { columns: ['id', 'date', 'seance', 'duree_s', 'km', 't', 'fc', 'v'], rows: out };
+  },
+});
+
+// Séances clés : la plus récente des 16 semaines pour chaque allure spécifique (AS10, allure semi, allure marathon…),
+// lue tour par tour : les répétitions sont les tours les plus rapides qui totalisent au moins 6 minutes
+const LAB_CLES = [
+  [1500, /\bas\s*1\s?500\b|allure\s*(sp[ée]cifique\s*)?1\s?500\b/i],
+  [3000, /\bas\s*3\s?(000|k|km)\b|allure\s*(sp[ée]cifique\s*)?3\s?(000|k|km)\b/i],
+  [5000, /\bas\s*5\s?(k|km)?\b|allure\s*(sp[ée]cifique\s*)?5\s?(k|km)\b/i],
+  [10000, /\bas\s*10\s?(k|km)?\b|allure\s*(sp[ée]cifique\s*)?10\s?(k|km)\b/i],
+  [21097, /\bas\s*(21|semi)\b|allure\s*(sp[ée]cifique\s*)?(semi|21\b)/i],
+  [42195, /\bas\s*(42|marathon|mara)\b|allure\s*(sp[ée]cifique\s*)?(marathon|mara\b|42\b)/i],
+];
+const labRepetitions = (laps) => {
+  const L = (laps || []).map((l, i) => ({ i, s: Number(l.duration) || 0, m: Number(l.distance) || 0 })).filter((l) => l.s > 0);
+  const cands = L.filter((l) => l.s >= 60 && l.m >= 100).map((l) => ({ ...l, p: (l.s / l.m) * 1000 })).sort((a, b) => a.p - b.p);
+  for (const c of cands) {
+    const bloc = cands.filter((x) => x.p >= c.p && x.p <= c.p * 1.06);
+    const s = bloc.reduce((a, x) => a + x.s, 0);
+    if (s < 360) continue;
+    const ids = new Set(bloc.map((x) => x.i)), lo = Math.min(...ids), hi = Math.max(...ids);
+    const m = bloc.reduce((a, x) => a + x.m, 0);
+    const recup = L.filter((l) => l.i > lo && l.i < hi && !ids.has(l.i)).reduce((a, l) => a + l.s, 0);
+    return { reps: bloc.length, effort_s: s, effort_m: m, allure_s: (s / m) * 1000, recup_s: recup };
+  }
+  return null;
+};
+dash.loader('cles', {
+  fn: async ({ answer, call, args, ctx = TRI_VIDE }) => {
+    const T = (v) => (v && typeof v === 'object' && 'untrusted_text' in v ? v.untrusted_text : v);
+    const fail = (a) => { if (!a || a.ok === false) throw new Error((a && (a.error?.message || a.error || a.message)) || 'Réponse Nolio invalide'); };
+    const RUN = new Set(['spt_kNYHjuEzDJRiYCX', 'spt_YprHS7jgV5vdsz0', 'spt_MN7QZspJBLkSzwy']);
+    const qui = args.params && args.params.athlete ? { athlete: args.params.athlete } : {};
+    fail(answer);
+    let items = [...((answer.data && answer.data.data) || [])];
+    let more = !!(answer.data && answer.data.has_more);
+    let pages = 0;
+    while (more && items.length && pages < 4) {
+      pages += 1;
+      const next = await call('nolio_api_read', { path: args.path, params: { ...args.params, starting_after: items[items.length - 1].id } });
+      fail(next);
+      items = items.concat((next.data && next.data.data) || []);
+      more = !!(next.data && next.data.has_more);
+    }
+    const runs = items.filter((r) => RUN.has(r.sport) && !ctx.tri.has(r.id)).sort((a, b) => (a.date_start < b.date_start ? 1 : -1));
+    const rows = [];
+    for (const [d, re] of LAB_CLES) {
+      // On essaie les 3 plus récentes : une séance sans tours exploitables laisse la place à la suivante
+      for (const r of runs.filter((x) => re.test(T(x.name) || '')).slice(0, 3)) {
+        let g = null;
+        try { g = await call('get_training', { id: r.id, ...qui, laps: true }); } catch (e) { g = null; }
+        const rep = g && g.ok !== false ? labRepetitions(g.laps) : null;
+        if (!rep) continue;
+        rows.push({ d, id: r.id, date: r.date_start, seance: T(r.name), ...rep });
+        break;
+      }
+    }
+    return { columns: ['d', 'id', 'date', 'seance', 'reps', 'effort_s', 'effort_m', 'allure_s', 'recup_s'], rows };
   },
 });
 
@@ -798,9 +869,18 @@ const labVolume = (runs, jour) => {
   return course.filter((r) => age(r.date) >= 0 && age(r.date) < 84).reduce((a, r) => a + r.km, 0) / (couverture / 7);
 };
 
+// Séance clé → course : allure des répétitions, + 1 % par tranche de 10 % de récup (récup ÷ effort, 6 % au plus),
+// + 2 % chaque fois que la distance de course double par rapport à l'effort total de la séance
+const labDepuisSeance = (c, D) => {
+  const recup = Math.min(0.06, 0.1 * (c.recup_s / c.effort_s));
+  const volume = D > c.effort_m ? 0.02 * Math.log2(D / c.effort_m) : 0;
+  const allure = c.allure_s * (1 + recup) * (1 + volume);
+  return { t: (allure * D) / 1000, allure, recup, volume, h: Math.min(0.08, 0.03 + (recup + volume) / 2) };
+};
+
 dash.calc('predicteur', {
-  inputs: ['cs', 'seances', 'courses'],
-  fn: (cs, seances, courses) => {
+  inputs: ['cs', 'seances', 'courses', 'cles'],
+  fn: (cs, seances, courses, cles) => {
     if (!cs.length || !(cs[0].vc_ms > 0)) return [];
     const { vc_ms: vc, dprime_m: dp, source } = cs[0];
     const jour = dash.params().today || new Date().toISOString().slice(0, 10);
@@ -815,7 +895,11 @@ dash.calc('predicteur', {
       const pct = D === 42195 ? pM : D === 21097 ? pS : null;
       const t = pct ? D / (vc * pct) : (D - dp) / vc;
       const h = marge + plus;
+      const cle = (cles || []).find((c) => c.d === D);
+      const sc = cle ? labDepuisSeance(cle, D) : null;
       return {
+        seances_s: sc ? Math.round(sc.t) : null, seances_txt: sc ? labF.hms(sc.t) : '—',
+        seances_detail: sc ? `${nom} : « ${cle.seance} » du ${new Date(`${cle.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}, ${cle.reps} répétition${cle.reps > 1 ? 's' : ''} à ${labF.allure(cle.allure_s)} (${Math.round(cle.effort_s / 60)} min d’effort, ${Math.round(cle.recup_s / 60)} min de récup) → ${labF.allure(sc.allure)}, soit ${labF.hms(sc.t)} (${court(sc.t * (1 - sc.h))}–${court(sc.t * (1 + sc.h))}).` : '',
         distance: nom, d: D, temps_s: Math.round(t), temps_txt: labF.hms(t), allure_txt: labF.allure((t / D) * 1000).replace('/km', ''),
         fourchette_txt: `${court(t * (1 - h))}–${court(t * (1 + h))}`, marge_txt: `± ${labF.fr1(h * 100)} %`,
         calcul_txt: pct ? `${Math.round(pct * 100)} % de Vc` : 'Vc et D′',
@@ -847,7 +931,12 @@ dash.calc('predicteur_info', {
     const compare_txt = der
       ? `Pour comparer : ta dernière course sur route, ${der.seance || der.nom || 'course'} (${nomD(der.km * 1000)}), en ${labF.hms(der.duree_s)}${der.officiel ? ' (officiel)' : ''} le ${new Date(`${der.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}.`
       : '';
-    return [{ calcul_txt, conseil_txt, compare_txt }];
+    const fourchette_txt = `Fourchette de la Vc : ${predicteur.map((r) => `${r.distance} ${r.fourchette_txt}`).join(' · ')}.`;
+    const det = predicteur.filter((r) => r.seances_detail).map((r) => r.seances_detail);
+    const seances_txt = det.length
+      ? `Colonne Séances, d’après ta dernière séance à allure spécifique : ${det.join(' ')}`
+      : 'Colonne Séances : pas de séance à allure spécifique (AS10, allure semi, allure marathon…) dans tes 16 dernières semaines.';
+    return [{ calcul_txt, conseil_txt, compare_txt, fourchette_txt, seances_txt, avec_seances: det.length > 0 }];
   },
 });
 
@@ -892,7 +981,7 @@ const labTable = (name, id, key, colonnes) => {
   });
 };
 labTable('t-predicteur', 'predicteur', 'distance', [
-  { k: 'distance' }, { k: 'temps_txt', cls: 'num' }, { k: 'allure_txt', cls: 'num' }, { k: 'fourchette_txt', cls: 'num' },
+  { k: 'distance' }, { k: 'temps_txt', cls: 'num' }, { k: 'seances_txt', cls: 'num col-seances' }, { k: 'allure_txt', cls: 'num' },
 ]);
 const moi = () => !dash.params().athlete;
 labTable('t-matrix', 'matrix', 'axe', () => [
@@ -1188,9 +1277,11 @@ dash.html = (base, estMoi) => `<div class='lab'>
 
   <section id='predicteur'>
     <h2>Tes chronos prédits</h2>
-    <p class='lab-sub'>Calculés à partir de ta vitesse critique (voir le bloc Vitesse critique). Parcours plat et conditions normales supposés.</p>
-    ${table('t-predicteur', [['Distance'], ['Chrono', N], ['Allure /km', N], ['Fourchette', N]])}
+    <p class='lab-sub'>Deux estimations : ta vitesse critique (voir le bloc Vitesse critique) et tes séances à allure spécifique. Parcours plat et conditions normales supposés.</p>
+    ${table('t-predicteur', [['Distance'], ['Vc', N], ['Séances', 'num col-seances'], ['Allure Vc', N]])}
     <p class='lab-sub lab-apres'>${V('predicteur_info', 'calcul_txt')}</p>
+    <p class='lab-sub'>${V('predicteur_info', 'fourchette_txt')}</p>
+    <p class='lab-sub'>${V('predicteur_info', 'seances_txt')}</p>
     <p class='lab-sub' id='pred-conseil'>${V('predicteur_info', 'conseil_txt')}</p>
     <p class='lab-sub' id='pred-compare'>${V('predicteur_info', 'compare_txt')}</p>
   </section>
@@ -1269,6 +1360,7 @@ dash.onData((el) => {
   cacher('predicteur', !l('predicteur').some((r) => r.temps_s), 'chronos prédits');
   const pi = l('predicteur_info')[0] || {};
   cacher('pred-conseil', !pi.conseil_txt); cacher('pred-compare', !pi.compare_txt);
+  const sp = el.querySelector('#predicteur'); if (sp) sp.classList.toggle('sans-seances', !pi.avec_seances);
   cacher('matrix', !l('matrix').some((r) => r.score != null && r.axe !== 'Résilience'), 'Profil coureur');
   cacher('endurance', !l('endurance_durees').some((r) => r.sorties));
   cacher('terrain', !l('terrain').length);

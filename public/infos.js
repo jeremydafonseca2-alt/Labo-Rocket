@@ -20,7 +20,12 @@
         + L(['<b>Du 1 500 m au 10 km</b> : chrono = (distance − D′) ÷ Vc.',
           '<b>Semi et marathon</b> : on les court en dessous de sa Vc. Le marathon est pris à 85 % de ta Vc pour 45 km de course par semaine, un peu plus si tu cours plus, un peu moins si tu cours moins (de 78 à 95 %). Le semi est à mi-chemin entre ce pourcentage et 100 %. Le volume compte tes 12 dernières semaines.',
           '<b>Fourchette</b> : ± 2 % jusqu’au 5 km, ± 2,5 % sur 10 km, ± 3,5 % sur semi, ± 5 % sur marathon, et 1 point de plus quand ta Vc n’est qu’estimée.'])
-        + P('Si ta Vc vient de passages pas faits à fond, les chronos sortent trop lents : un test 3′ / 12′ corrige ça. La dernière course sur route est là pour comparer, elle n’entre pas dans le calcul.'),
+        + P('<b>Colonne Séances</b> : ta séance à allure spécifique la plus récente des 16 dernières semaines pour chaque distance (AS10, allure semi, allure marathon, AS42…), lue tour par tour. Les répétitions sont tes tours les plus rapides, qui totalisent au moins 6 minutes.')
+        + L(['On part de l’allure moyenne de tes répétitions.',
+          '<b>+ 1 % par tranche de 10 % de récup</b> (temps de récup ÷ temps d’effort, 6 % au plus) : les récups rendent l’allure plus facile à tenir qu’en course.',
+          '<b>+ 2 % chaque fois que la distance de course double</b> par rapport à ce que tu as couru en répétitions : 20 minutes à allure marathon ne disent pas tout d’un marathon.',
+          '<b>Fourchette</b> : ± 3 % pour une séance proche de la course, jusqu’à ± 8 % quand il faut beaucoup extrapoler.'])
+        + P('Il faut que la séance porte l’allure dans son nom et que tes tours soient enregistrés (tour par répétition ou au kilomètre). Si ta Vc vient de passages pas faits à fond, sa colonne sort trop lente : un test 3′ / 12′ corrige ça. La dernière course sur route est là pour comparer, elle n’entre pas dans les calculs.'),
       matrix: P('Six axes notés de 0 à 100 d’après Nolio :')
         + L(['<b>Endurance</b> : découplage médian de tes sorties d’au moins 30 minutes (voir plus bas).',
           '<b>Montée et descente</b> : ce que tu tiens le mieux sur 10 minutes dans tes 5 sorties les plus vallonnées de l’année.',

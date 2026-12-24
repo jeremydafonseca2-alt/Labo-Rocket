@@ -78,3 +78,4 @@
 .info-panel p{margin:0 0 8px}.info-panel p:last-child,.info-panel ul:last-child{margin-bottom:0}
 .info-panel ul{margin:0 0 8px;padding-left:18px}.info-panel li{margin:0 0 5px}
 .info-head{font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);margin-bottom:6px}
+#predicteur.sans-seances .col-seances{display:none}
