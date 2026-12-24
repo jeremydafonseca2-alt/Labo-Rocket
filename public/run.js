@@ -352,7 +352,10 @@ dash.loader('tests_nolio', {
     // Source facultative : si Nolio refuse, on fait sans (le test de l'Espace coach et les efforts suffisent)
     const vide = { columns: ['date', 'd3', 'd12', 'source'], rows: [] };
     if (!answer || answer.ok === false) return vide;
-    const items = ((answer.data && answer.data.data) || []).map((m) => ({ id: m.id, nom: String(T(m.name) || '') }));
+    // Les métriques du coach : un athlète pas encore inscrit ne les voit pas dans sa liste, on relit donc aussi celle du coach
+    const coach = await call('nolio_api_read', { path: 'metrics/items/', params: { q: 'Test Vc', limit: 20 } });
+    const brut = [...((answer.data && answer.data.data) || []), ...((coach && coach.ok !== false && coach.data && coach.data.data) || [])];
+    const items = [...new Map(brut.map((m) => [m.id, { id: m.id, nom: String(T(m.name) || '') }])).values()];
     const trouve = (re) => items.find((m) => /test\s*vc/i.test(m.nom) && re.test(m.nom));
     const m3 = trouve(/(^|\D)3\s*(min|mn|′|')/i), m12 = trouve(/12\s*(min|mn|′|')/i);
     if (!m3 || !m12) return { columns: ['date', 'd3', 'd12', 'source'], rows: [] };
