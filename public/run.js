@@ -158,7 +158,7 @@ const RUN_SOURCES = {
   "args": {
    "athlete": "{{athlete}}",
    "metric": "mti_nVHlFsVMQ95bYkx",
-   "date_from": "{{d90}}",
+   "date_from": "{{d182}}",
    "limit": 100
   }
  },
@@ -345,9 +345,17 @@ dash.loader('flux', {
 
 // VO2max estimée par la montre et envoyée à Nolio (Garmin par exemple) : sa tendance dit si la forme progresse
 dash.loader('vo2max', {
-  fn: ({ answer }) => {
+  fn: async ({ answer, call, args }) => {
     if (!answer || answer.ok === false) return { columns: ['date', 'valeur'], rows: [] }; // facultatif
-    const rows = ((answer.data && answer.data.data) || []).filter((r) => r.value != null).map((r) => ({ date: r.date_start, valeur: Number(r.value) }));
+    let items = [...((answer.data && answer.data.data) || [])], more = !!(answer.data && answer.data.has_more), pages = 0;
+    while (more && items.length && pages < 2) {
+      pages += 1;
+      const next = await call('list_metric_values', { ...args, starting_after: items[items.length - 1].id }).catch(() => null);
+      if (!next || next.ok === false) break;
+      items = items.concat((next.data && next.data.data) || []);
+      more = !!(next.data && next.data.has_more);
+    }
+    const rows = items.filter((r) => r.value != null).map((r) => ({ date: r.date_start, valeur: Number(r.value) }));
     return { columns: ['date', 'valeur'], rows };
   },
 });
@@ -434,15 +442,20 @@ dash.loader('cles', {
     }
     const runs = items.filter((r) => RUN.has(r.sport) && !ctx.tri.has(r.id)).sort((a, b) => (a.date_start < b.date_start ? 1 : -1));
     const rows = [];
+    // Jusqu'à 4 séances exploitables par distance (la plus récente sert à la colonne Séances, les autres à la courbe),
+    // 16 lectures au plus en tout
+    let lectures = 0;
     for (const [d, re] of LAB_CLES) {
-      // On essaie les 3 plus récentes : une séance sans tours exploitables laisse la place à la suivante
-      for (const r of runs.filter((x) => re.test(T(x.name) || '')).slice(0, 3)) {
+      let pris = 0;
+      for (const r of runs.filter((x) => re.test(T(x.name) || '')).slice(0, 6)) {
+        if (pris >= 4 || lectures >= 16) break;
+        lectures += 1;
         let g = null;
         try { g = await call('get_training', { id: r.id, ...qui, laps: true }); } catch (e) { g = null; }
         const rep = g && g.ok !== false ? labRepetitions(g.laps) : null;
         if (!rep) continue;
         rows.push({ d, id: r.id, date: r.date_start, seance: T(r.name), ...rep });
-        break;
+        pris += 1;
       }
     }
     return { columns: ['d', 'id', 'date', 'seance', 'reps', 'effort_s', 'effort_m', 'allure_s', 'recup_s'], rows };
@@ -1157,6 +1170,33 @@ dash.calc('statut', {
   },
 });
 
+// Progression : ce que le site a prédit au fil du temps (une prédiction Vc gardée à chaque mise à jour), les tests 3′/12′,
+// les séances à allure spécifique et les vraies courses, distance par distance
+const LAB_PROG_D = [[5000, '5 km'], [10000, '10 km'], [21097, 'Semi'], [42195, 'Marathon']];
+dash.calc('progression', {
+  inputs: ['historique_pred', 'predicteur', 'tests_vc', 'cles', 'courses', 'chronos', 'qui'],
+  fn: (hist, predicteur, tests, cles, courses, chronos, qui) => {
+    const jour = dash.params().today || new Date().toISOString().slice(0, 10), J = Date.parse(jour);
+    const age = (d) => (J - Date.parse(d)) / 86400000;
+    const pts = new Map();
+    const mettre = (p) => { if (p.temps_s > 0 && p.date && age(p.date) >= 0 && age(p.date) <= 400) pts.set(`${p.type}|${p.d}|${p.date}|${p.label || ''}`, p); };
+    for (const p of hist || []) if (p.type === 'vc') mettre(p);
+    for (const r of predicteur || []) if (LAB_PROG_D.some(([D]) => D === r.d) && r.temps_s) mettre({ type: 'vc', d: r.d, date: jour, temps_s: r.temps_s, label: 'Prédiction Vc' });
+    for (const t of tests || []) for (const D of [5000, 10000]) mettre({ type: 'test', d: D, date: t.date, temps_s: Math.round((D - t.dprime_m) / t.vc_ms), label: `Test 3′ / 12′ (Vc ${t.vc_txt})` });
+    for (const c of cles || []) if (LAB_PROG_D.some(([D]) => D === c.d)) mettre({ type: 'seance', d: c.d, date: c.date, temps_s: Math.round(labDepuisSeance(c, c.d).t), label: c.seance });
+    const athlete = qui && qui[0] ? qui[0].id : '';
+    for (const x of labOfficiel(courses || [], chronos || [], athlete)) {
+      if (x.sport !== 'Course à pied' || !x.km || !x.duree_s || (x.dplus != null && x.dplus / x.km > 15) || /\bcross\b|trail|ultra/i.test(x.seance || x.nom || '')) continue;
+      const D = LAB_PROG_D.map(([d]) => d).find((d) => Math.abs((x.km * 1000) / d - 1) <= 0.04);
+      if (D) mettre({ type: 'course', d: D, date: x.date, temps_s: Math.round((x.duree_s * D) / (x.km * 1000)), label: `${x.seance || x.nom || 'Course'}${x.officiel ? ' (officiel)' : ''}` });
+    }
+    return [...pts.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+  },
+});
+
+// VO2max de la montre, gardée pour la courbe
+dash.calc('vo2max_serie', { inputs: ['vo2max'], fn: (vo2max) => [...(vo2max || [])].sort((a, b) => (a.date < b.date ? -1 : 1)) });
+
 // À surveiller (pour l'Espace coach) : charge qui grimpe, fatigue, RPE en hausse, inactivité, test trop ancien
 dash.calc('surveiller', {
   inputs: ['charge', 'seances', 'courses', 'tests_vc', 'prevues', 'statut'],
@@ -1395,6 +1435,72 @@ dash.draw('cs-chart', (el) => {
     .on('pointerleave', () => tip.hide());
 });
 
+// ---------- Progression : chronos prédits, tests, séances et courses ----------
+const LAB_PROG_STYLE = { vc: ['Prédiction Vc', 0], test: ['Test 3′ / 12′', 3], seance: ['Séance spécifique', 1], course: ['Course', 2] };
+const labCouleur = (i) => (dash.colors && dash.colors[i]) || ['#002b5c', '#d49a00', '#14a44d', '#7b5cd6'][i];
+dash.draw('progression-chart', (el) => {
+  if (!lab.ready(el, 'progression')) return;
+  const tous = dash.data('progression').data, sec = el.closest('section');
+  const leg = sec && sec.querySelector('#prog-legende');
+  const compte = (D) => tous.filter((p) => p.d === D).length;
+  if (!window.labDist || !compte(window.labDist)) window.labDist = compte(10000) ? 10000 : [5000, 21097, 42195].sort((a, b) => compte(b) - compte(a))[0];
+  const D = window.labDist, nom = (LAB_PROG_D.find(([d]) => d === D) || [0, ''])[1];
+  if (sec) sec.querySelectorAll('#prog-seg button').forEach((b) => { b.setAttribute('aria-pressed', String(Number(b.dataset.d) === D)); b.disabled = !compte(Number(b.dataset.d)); });
+  const rows = tous.filter((p) => p.d === D).map((p) => ({ ...p, t: lab.parse(p.date) })).sort((a, b) => a.t - b.t);
+  if (!rows.length) { lab.empty(el, 'Pas encore de point sur cette distance.'); if (leg) leg.textContent = ''; return; }
+  const long = d3.max(rows, (r) => r.temps_s) >= 3600;
+  const f = lab.frame(el, { h: 260, ml: long ? 44 : 48, mb: 26, label: `Évolution de tes chronos sur ${nom}` });
+  const [t0, t1] = d3.extent(rows, (r) => r.t);
+  const x = d3.scaleUtc().domain([d3.utcDay.offset(t0, -10), d3.utcDay.offset(t1, 10)]).range([0, f.iw]);
+  const tmin = d3.min(rows, (r) => r.temps_s), tmax = d3.max(rows, (r) => r.temps_s), pad = Math.max(10, (tmax - tmin) * 0.15);
+  const y = d3.scaleLinear().domain([tmax + pad, tmin - pad]).range([f.ih, 0]); // le plus rapide en haut
+  // Au-delà d'une heure, graduations à la minute (3h05) pour tenir sur téléphone
+  lab.axisY(f.g, y, f.iw, (v) => (long ? `${Math.floor(Math.round(v / 60) / 60)}h${String(Math.round(v / 60) % 60).padStart(2, '0')}` : labF.hms(v)), 4);
+  lab.axisX(f.g, x, f.ih, (d) => lab.fd(d), Math.max(2, Math.floor(f.iw / 85))).select('.domain').attr('class', 'lab-grid');
+  const vc = rows.filter((r) => r.type === 'vc');
+  if (vc.length > 1) f.g.append('path').datum(vc).attr('class', 'lab-line').style('stroke', dash.colors[0]).attr('d', d3.line().x((r) => x(r.t)).y((r) => y(r.temps_s)));
+  const tip = lab.tip(el);
+  const montrer = (ev, r) => tip.show([`${lab.fdy(r.t)} · ${LAB_PROG_STYLE[r.type][0]}`, r.label, `${labF.hms(r.temps_s)} (${labF.allure((r.temps_s / D) * 1000)})`], x(r.t) + f.ml, y(r.temps_s) + f.mt);
+  const coul = (r) => labCouleur(LAB_PROG_STYLE[r.type][1]);
+  f.g.selectAll('circle.p').data(rows.filter((r) => r.type !== 'test')).join('circle').attr('class', 'p')
+    .attr('cx', (r) => x(r.t)).attr('cy', (r) => y(r.temps_s)).attr('r', (r) => (r.type === 'course' ? 6.5 : r.type === 'seance' ? 5 : 4))
+    .style('fill', (r) => (r.type === 'seance' ? 'var(--bg)' : coul(r))).style('stroke', (r) => (r.type === 'seance' ? coul(r) : 'var(--bg)')).style('stroke-width', 2)
+    .on('pointerenter', montrer).on('pointerleave', () => tip.hide());
+  f.g.selectAll('path.t').data(rows.filter((r) => r.type === 'test')).join('path').attr('class', 't')
+    .attr('d', d3.symbol().type(d3.symbolDiamond).size(110)).attr('transform', (r) => `translate(${x(r.t)},${y(r.temps_s)})`)
+    .style('fill', coul).style('stroke', 'var(--bg)').style('stroke-width', 1.5)
+    .on('pointerenter', montrer).on('pointerleave', () => tip.hide());
+  if (leg) {
+    const types = Object.keys(LAB_PROG_STYLE).filter((k) => rows.some((r) => r.type === k));
+    const pastilles = types.map((k) => `<span><i style='background:${k === 'seance' ? 'transparent' : labCouleur(LAB_PROG_STYLE[k][1])};border-color:${labCouleur(LAB_PROG_STYLE[k][1])}${k === 'test' ? ';border-radius:2px;transform:rotate(45deg) scale(.85)' : ''}'></i>${LAB_PROG_STYLE[k][0]}</span>`).join('');
+    // Une phrase sur l'évolution de la prédiction, dès 2 semaines d'écart
+    let phrase = '';
+    if (vc.length > 1 && (vc[vc.length - 1].t - vc[0].t) >= 14 * 86400000) {
+      const a = vc[0], b = vc[vc.length - 1], d = b.temps_s - a.temps_s;
+      phrase = ` Prédiction sur ${nom} : ${labF.hms(a.temps_s)} le ${lab.fd(a.t)}, ${labF.hms(b.temps_s)} aujourd’hui (${d <= 0 ? '−' : '+'}${labF.hms(Math.abs(d))}).`;
+    }
+    leg.innerHTML = pastilles + (phrase ? `<b>${phrase}</b>` : '');
+  }
+});
+
+// ---------- VO2max de la montre ----------
+dash.draw('vo2-chart', (el) => {
+  if (!lab.ready(el, 'vo2max_serie')) return;
+  const rows = dash.data('vo2max_serie').data.map((r) => ({ ...r, d: lab.parse(r.date) })).sort((a, b) => a.d - b.d);
+  if (rows.length < 5) { el.replaceChildren(); return; }
+  const f = lab.frame(el, { h: 180, ml: 34, mb: 24, label: 'VO2max estimée par ta montre' });
+  const x = d3.scaleUtc().domain(d3.extent(rows, (r) => r.d)).range([0, f.iw]);
+  const y = d3.scaleLinear().domain([d3.min(rows, (r) => r.valeur) - 1.5, d3.max(rows, (r) => r.valeur) + 1.5]).nice().range([f.ih, 0]);
+  lab.axisY(f.g, y, f.iw, (v) => v, 4);
+  lab.axisX(f.g, x, f.ih, (d) => lab.fm(d), d3.utcMonth.every(Math.max(1, Math.ceil(6 * 46 / f.iw))));
+  f.g.append('path').datum(rows).attr('class', 'lab-line').style('stroke', dash.colors[0]).attr('d', d3.line().curve(d3.curveStepAfter).x((r) => x(r.d)).y((r) => y(r.valeur)));
+  const tip = lab.tip(el), bis = d3.bisector((r) => r.d).center;
+  const cur = f.g.append('line').attr('class', 'lab-cursor').attr('y1', 0).attr('y2', f.ih).style('opacity', 0);
+  f.g.append('rect').attr('width', f.iw).attr('height', f.ih).attr('fill', 'transparent')
+    .on('pointermove', (ev) => { const [mx] = d3.pointer(ev); const r = rows[bis(rows, x.invert(mx))]; cur.attr('x1', x(r.d)).attr('x2', x(r.d)).style('opacity', 1); tip.show([lab.fdy(r.d), `VO2max ${r.valeur}`], x(r.d) + f.ml, y(r.valeur) + f.mt); })
+    .on('pointerleave', () => { tip.hide(); cur.style('opacity', 0); });
+});
+
 // ---------- Évolution de la Vc, test après test ----------
 dash.draw('vc-evol', (el) => {
   if (!lab.ready(el, 'tests_vc')) return;
@@ -1531,7 +1637,7 @@ const table = (nom, cols, empile) => `<div class='lab-tablewrap'><table class='l
 const legende = (l) => `<div class='lab-legend'>${l.map(([t, i, tiret]) => `<span><i class='lab-sw${tiret ? ' lab-sw-dash' : ''}' ${tiret ? 'data-swatch-line' : 'data-swatch'}='${i}'></i>${t}</span>`).join('')}</div>`;
 const N = 'num';
 
-dash.sortie = ['charge', 'efforts', 'etat', 'semaine', 'matrix', 'matrix_score', 'endurance_durees', 'terrain', 'hebdo', 'cs', 'tests_vc', 'allures_vc', 'statut', 'endurance_resume', 'surveiller', 'predicteur', 'predicteur_info', 'cardio', 'derive', 'zones', 'intensite', 'vfc_tendance', 'fcr_tendance', 'dernieres'];
+dash.sortie = ['charge', 'efforts', 'etat', 'semaine', 'matrix', 'matrix_score', 'endurance_durees', 'terrain', 'hebdo', 'cs', 'tests_vc', 'allures_vc', 'statut', 'endurance_resume', 'progression', 'vo2max_serie', 'surveiller', 'predicteur', 'predicteur_info', 'cardio', 'derive', 'zones', 'intensite', 'vfc_tendance', 'fcr_tendance', 'dernieres'];
 
 // base = blocs déjà présents dans le site (VMA et zones, zones cardiaques, records)
 dash.html = (base, estMoi) => `<div class='lab'>
@@ -1569,6 +1675,15 @@ dash.html = (base, estMoi) => `<div class='lab'>
     <p class='lab-sub'>${V('predicteur_info', 'seances_txt')}</p>
     <p class='lab-sub' id='pred-conseil'>${V('predicteur_info', 'conseil_txt')}</p>
     <p class='lab-sub' id='pred-compare'>${V('predicteur_info', 'compare_txt')}</p>
+  </section>
+
+  <section id='progression'>
+    <h2>Ta progression</h2>
+    <p class='lab-sub'>Plus un point est haut, plus le chrono est rapide. La ligne, c’est ce que le site prédit avec ta Vc, gardé à chaque mise à jour. Les points : tes tests 3′ / 12′, tes séances à allure spécifique et tes vraies courses.</p>
+    <div class='lab-seg' role='group' aria-label='Distance affichée' id='prog-seg'>${LAB_PROG_D.map(([d, n]) => `<button type='button' data-d='${d}' aria-pressed='false'>${n}</button>`).join('')}</div>
+    <div class='lab-chart' data-draw='progression-chart'></div>
+    <p class='lab-legende' id='prog-legende'></p>
+    <div id='bloc-vo2'><h3>Ta VO2max (montre)</h3><p class='lab-sub'>Celle que ta montre envoie à Nolio, sur 6 mois. Elle bouge lentement : une hausse d’un point, c’est déjà un vrai progrès.</p><div class='lab-chart' data-draw='vo2-chart'></div></div>
   </section>
 
   <section id='matrix'>
@@ -1657,6 +1772,8 @@ dash.onData((el) => {
   const cacher = (id, vide, nom) => { const s = el.querySelector(`#${id}`); if (!s) return; s.hidden = !!vide; if (vide && nom) vides.push(nom); };
   cacher('forme', !l('etat').length, 'forme et fatigue');
   cacher('predicteur', !l('predicteur').some((r) => r.temps_s), 'chronos prédits');
+  cacher('progression', !l('progression').length); cacher('bloc-vo2', l('vo2max_serie').length < 5);
+  el.querySelectorAll('#prog-seg button').forEach((b) => { b.onclick = () => { window.labDist = Number(b.dataset.d); dash.draw('progression-chart'); }; });
   const stt = l('statut')[0]; cacher('statut', !stt);
   const pas = el.querySelector('#statut-pastille'); if (pas && stt) { pas.style.background = stt.couleur; pas.title = stt.nom; }
   cacher('bloc-tests-vc', !l('tests_vc').length); cacher('allures', !l('allures_vc').length);
@@ -1676,7 +1793,7 @@ dash.onData((el) => {
   cacher('seances', !l('dernieres').length, 'dernières séances');
   const p = el.querySelector('#run-vides');
   if (p) { p.hidden = !vides.length; p.textContent = `Pas encore assez de données dans Nolio pour : ${vides.join(', ')}.`; }
-  el.querySelectorAll('.lab-seg button').forEach((b) => { b.onclick = () => { window.labRange = Number(b.dataset.m); el.querySelectorAll('.lab-seg button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); dash.draw('forme'); }; });
+  el.querySelectorAll('.lab-seg:not(#prog-seg) button').forEach((b) => { b.onclick = () => { window.labRange = Number(b.dataset.m); el.querySelectorAll('.lab-seg:not(#prog-seg) button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); dash.draw('forme'); }; });
 });
 
 })(dashRun);

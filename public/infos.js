@@ -35,6 +35,12 @@
           '<b>− 2 % pour l’affûtage</b> : la séance est courue en pleine charge, la course reposé et le jour J.',
           '<b>Fourchette</b> : ± 3 % pour une séance proche de la course, jusqu’à ± 8 % quand il faut beaucoup extrapoler.'])
         + P('Il faut que la séance porte l’allure dans son nom et que tes tours soient enregistrés (tour par répétition ou au kilomètre). Si ta Vc vient de passages pas faits à fond, sa colonne sort trop lente : un test 3′ / 12′ corrige ça. La dernière course sur route est là pour comparer, elle n’entre pas dans les calculs.'),
+      progression: P('Tes chronos dans le temps, distance par distance (touche 5 km, 10 km, Semi ou Marathon). Plus un point est haut, plus le chrono est rapide.')
+        + L(['<b>La ligne</b> : la prédiction faite avec ta Vc. Le site la garde à chaque mise à jour de ton labo, la courbe se remplit donc avec le temps.',
+          '<b>Les losanges</b> : tes tests 3′ / 12′ (5 km et 10 km).',
+          '<b>Les ronds creux</b> : tes séances à allure spécifique (AS10, allure marathon…), traduites en chrono comme dans la colonne Séances.',
+          '<b>Les gros ronds</b> : tes vraies courses sur route, ramenées à la distance exacte (chrono officiel s’il a été saisi).'])
+        + P('<b>VO2max</b> : celle que ta montre envoie à Nolio. Elle bouge lentement : gagner un point est déjà un vrai progrès.'),
       matrix: P('Six axes notés de 0 à 100 d’après Nolio :')
         + L(['<b>Endurance</b> : de combien ton cœur monte entre le début et la fin de tes sorties régulières d’au moins 30 minutes, à la même allure (voir plus bas).',
           '<b>Montée et descente</b> : ce que tu tiens le mieux sur 10 minutes dans tes 5 sorties les plus vallonnées de l’année.',
